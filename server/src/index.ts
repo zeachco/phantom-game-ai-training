@@ -51,17 +51,34 @@ function json(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: CORS_HEADERS });
 }
 
+// Brain payloads are a few kilobytes; 8 MiB is generous headroom. The cap
+// keeps one oversized POST from exhausting server memory.
+const MAX_BODY_CHARS = 8 * 1024 * 1024;
+
 async function readJson(req: Request): Promise<Record<string, unknown>> {
+  const declared = Number(req.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declared) && declared > MAX_BODY_CHARS) {
+    throw new HttpError(413, 'request body too large');
+  }
+  let text: string;
   try {
-    const text = await req.text();
-    if (!text) return {};
-    const parsed = JSON.parse(text);
-    return typeof parsed === 'object' && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : {};
+    text = await req.text();
   } catch {
     throw new HttpError(400, 'invalid json body');
   }
+  if (text.length > MAX_BODY_CHARS) {
+    throw new HttpError(413, 'request body too large');
+  }
+  if (!text) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new HttpError(400, 'invalid json body');
+  }
+  return typeof parsed === 'object' && parsed !== null
+    ? (parsed as Record<string, unknown>)
+    : {};
 }
 
 function clientIdOf(
@@ -186,7 +203,8 @@ async function handleModels(
     // Delete every stored model for one { game, group } pair so the group can
     // start over (and re-upload) from scratch.
     const game = url.searchParams.get('game');
-    if (!isGame(game)) throw badRequest(`game must be one of: ${GAMES.join(', ')}`);
+    if (!isGame(game))
+      throw badRequest(`game must be one of: ${GAMES.join(', ')}`);
     const group = (url.searchParams.get('group') ?? '').trim();
     if (group.length === 0 || group.length > 64) {
       throw badRequest(
