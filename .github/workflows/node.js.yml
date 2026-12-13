@@ -19,6 +19,8 @@ jobs:
       with:
         bun-version: latest
     - run: bun install --frozen-lockfile
+    - run: bun run lint
+    - run: bun test
     - run: bun run ci
     - name: Deploy
       uses: peaceiris/actions-gh-pages@v3
