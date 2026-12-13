@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test';
 import {
-  globalRecordForGroup,
-  globalRecordFromScores,
-} from '../src/games/circuit/utilities';
-import type { Group } from '../src/games/circuit/utilities';
-import {
   globalRows,
   groupCompletions,
 } from '../src/games/circuit/ui/TrackScoreBoard';
+import type { Group } from '../src/games/circuit/utilities';
+import {
+  globalRecordForGroup,
+  globalRecordFromScores,
+} from '../src/games/circuit/utilities';
 import { installLocalStorage, makeStorage } from './testEnv';
 
 /** just the fields the global board reads */

@@ -1,3 +1,4 @@
+import { brainIoMatches } from '../../ai/distill';
 import {
   expertSlotIds,
   hydrateExperts,
@@ -5,17 +6,15 @@ import {
   MIXED_LEVELS,
   MixedNetwork,
 } from '../../ai/Mixed';
-import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
-import { brainIoMatches } from '../../ai/distill';
-import { fileUtilities, networkLevelSizes } from '../../ai/utils';
-import type { SavedModel } from '../../ai/utils';
 import { NeuralNetwork } from '../../ai/Network';
+import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
+import type { SavedModel } from '../../ai/utils';
+import { fileUtilities, networkLevelSizes } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
-import { getColorScale } from '../../utilities/colors';
 import { createCockpit } from '../../utilities/cockpit';
-import { drawGamepadControls } from '../../utilities/driveIndicators';
+import { getColorScale } from '../../utilities/colors';
 import {
   createCanvas,
   createFrameMeter,
@@ -23,12 +22,16 @@ import {
   createUpdateLimiter,
   resizeCanvas,
 } from '../../utilities/dom';
-import { createScoreBoard } from '../../utilities/scoreBoard';
+import { drawGamepadControls } from '../../utilities/driveIndicators';
+import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
-import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
-import { createSidePanel } from '../../utilities/sidePanel';
 import { brainKey } from '../../utilities/groupScores';
+import { lerp } from '../../utilities/math';
+import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
+import { createScoreBoard } from '../../utilities/scoreBoard';
 import { bestSavedModelScore } from '../../utilities/scoreRecords';
+import { createSidePanel } from '../../utilities/sidePanel';
+import { GameLoop } from '../../utilities/three/GameLoop';
 import {
   loadTrainFroms,
   saveTrainFrom,
@@ -36,15 +39,12 @@ import {
   trainedBrain,
   withTrainedBrain,
 } from '../../utilities/trainFrom';
-import { lerp } from '../../utilities/math';
-import { GameLoop } from '../../utilities/three/GameLoop';
+import { ControlType } from '../../utilities/types';
 import { Car } from './classes/Car';
 import { config } from './classes/Config';
 import { DeathRay } from './classes/DeathRay';
 import { Road } from './classes/Road';
-import { ControlType } from '../../utilities/types';
 import { defaultState, mixedColor, scoreEntries } from './utilities';
-import { gameNow } from '../../utilities/gameClock';
 
 const neuralVisualizer = new Visualizer(config);
 
@@ -155,8 +155,8 @@ export default async (state: typeof defaultState) => {
   const championOf = (value: number | 'mixed'): NeuralNetwork | null => {
     const saved =
       value === 'mixed'
-        ? state.sortedMixed[MIXED_LEVELS]?.[0] ?? null
-        : state.sortedModels[value]?.[0] ?? null;
+        ? (state.sortedMixed[MIXED_LEVELS]?.[0] ?? null)
+        : (state.sortedModels[value]?.[0] ?? null);
     if (!saved) return null;
     if (typeof (saved as NeuralNetwork).process === 'function')
       return saved as NeuralNetwork;
@@ -206,9 +206,7 @@ export default async (state: typeof defaultState) => {
     io,
     label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
     groupColor: (v) =>
-      v === 'mixed'
-        ? MIXED_COLOR
-        : layerColor(v, config.MAX_NETWORK_LAYERS),
+      v === 'mixed' ? MIXED_COLOR : layerColor(v, config.MAX_NETWORK_LAYERS),
     seedBest: (key) => bestSavedModelScore(key),
     globalBest: (key) => bestSavedModelScore(key),
     resetLocal: resetBrainSaves,
@@ -260,8 +258,8 @@ export default async (state: typeof defaultState) => {
       v === 'mixed'
         ? MIXED_COLOR
         : v === 0
-        ? undefined
-        : layerColor(v, config.MAX_NETWORK_LAYERS),
+          ? undefined
+          : layerColor(v, config.MAX_NETWORK_LAYERS),
     initialOpen: true,
     onFollow: (value) => {
       follow = value;
@@ -564,7 +562,7 @@ export default async (state: typeof defaultState) => {
       displayedGroup =
         followed instanceof MixedNetwork
           ? 'mixed'
-          : camTarget?.brainLayers ?? null;
+          : (camTarget?.brainLayers ?? null);
       // a distilling car shows its brain next to its teacher, with the live
       // training error on the controls
       neuralVisualizer.renderNetwork(
@@ -708,8 +706,8 @@ export default async (state: typeof defaultState) => {
       (follow === 'mixed'
         ? car.brain instanceof MixedNetwork
         : follow > 0
-        ? car.brainLayers === follow && !(car.brain instanceof MixedNetwork)
-        : true);
+          ? car.brainLayers === follow && !(car.brain instanceof MixedNetwork)
+          : true);
     return (
       state.sortedCars.find(inCategory) ??
       state.sortedCars.find((car) => !car.damaged)
@@ -748,8 +746,8 @@ export default async (state: typeof defaultState) => {
     const value = groupKeyOf(car);
     const saved =
       value === 'mixed'
-        ? state.sortedMixed[MIXED_LEVELS] ?? []
-        : state.sortedModels[value] ?? [];
+        ? (state.sortedMixed[MIXED_LEVELS] ?? [])
+        : (state.sortedModels[value] ?? []);
     const trained = trainedBrain(car.brain, saved[0]?.score ?? 0);
     if (value === 'mixed') {
       state.sortedMixed[MIXED_LEVELS] = withTrainedBrain(saved, trained, 1);

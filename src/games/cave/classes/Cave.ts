@@ -209,8 +209,7 @@ export class Cave {
         this.difficulty;
     this.rampChance =
       config.CAVE_RAMP_CHANCE +
-      (config.CAVE_RAMP_CHANCE_MAX - config.CAVE_RAMP_CHANCE) *
-        this.difficulty;
+      (config.CAVE_RAMP_CHANCE_MAX - config.CAVE_RAMP_CHANCE) * this.difficulty;
 
     const rng = mulberry32(seed >>> 0);
     for (let k = 0; k < config.CAVE_HARMONICS; k++) {

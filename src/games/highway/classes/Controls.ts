@@ -1,5 +1,5 @@
-import { ControlType } from '../../../utilities/types';
 import { isEditableTarget } from '../../../utilities/dom';
+import { ControlType } from '../../../utilities/types';
 
 export class Controls {
   public forward: number = 0;

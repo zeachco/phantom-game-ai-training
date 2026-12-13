@@ -202,8 +202,7 @@ export class ClimbRace extends RaceBase<Player, typeof defaultState, Group> {
       .filter((candidate) => candidate !== dead && !candidate.damaged)
       .reduce<Player | null>(
         (best, candidate) =>
-          !best ||
-          (candidate.brain?.score ?? 0) > (best.brain?.score ?? 0)
+          !best || (candidate.brain?.score ?? 0) > (best.brain?.score ?? 0)
             ? candidate
             : best,
         null,

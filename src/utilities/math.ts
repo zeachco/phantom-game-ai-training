@@ -195,7 +195,10 @@ export function circleIntersectionOffset(
 /** true when two axis-aligned boxes overlap, touching edges included */
 export function aabbOverlap(a: AABB, b: AABB): boolean {
   return !(
-    a.maxX < b.minX || a.minX > b.maxX || a.maxY < b.minY || a.minY > b.maxY
+    a.maxX < b.minX ||
+    a.minX > b.maxX ||
+    a.maxY < b.minY ||
+    a.minY > b.maxY
   );
 }
 
@@ -267,4 +270,3 @@ export function applyDeadzone(value: number, deadzone = 0.12): number {
   if (magnitude <= deadzone) return 0;
   return (Math.sign(value) * (magnitude - deadzone)) / (1 - deadzone);
 }
-

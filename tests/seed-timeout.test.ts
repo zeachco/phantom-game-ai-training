@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test';
+import type { ModelsByLayerCount } from '../src/ai/utils';
 import {
   type ClimbModelIo,
   ClimbRace,
 } from '../src/games/climb/classes/ClimbRace';
 import { config } from '../src/games/climb/classes/Config';
-import { type defaultState } from '../src/games/climb/utilities';
-import { type ModelsByLayerCount } from '../src/ai/utils';
-import { SEED_TIMEOUT_MS } from '../src/utilities/race/RaceBase';
+import type { defaultState } from '../src/games/climb/utilities';
 import { gameNow } from '../src/utilities/gameClock';
+import { SEED_TIMEOUT_MS } from '../src/utilities/race/RaceBase';
 import { installLocalStorage, makeStorage } from './testEnv';
 
 /**

@@ -1,5 +1,4 @@
 import { MixedNetwork } from '../../ai/Mixed';
-import { brainKey } from '../../utilities/groupScores';
 import type { NeuralNetwork } from '../../ai/Network';
 import {
   beginUnload,
@@ -11,12 +10,12 @@ import { fileUtilities } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
-import { getColorScale } from '../../utilities/colors';
 import {
   createCockpit,
   createSpeedo,
   updateTimingLine,
 } from '../../utilities/cockpit';
+import { getColorScale } from '../../utilities/colors';
 import {
   createCanvas,
   createFrameMeter,
@@ -24,26 +23,27 @@ import {
   createUpdateLimiter,
   resizeCanvas,
 } from '../../utilities/dom';
-import { createScoreBoard } from '../../utilities/scoreBoard';
+import { drawGamepadControls } from '../../utilities/driveIndicators';
+import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
+import { brainKey } from '../../utilities/groupScores';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
-import { createSidePanel } from '../../utilities/sidePanel';
+import { createScoreBoard } from '../../utilities/scoreBoard';
 import { trainerPanelScores } from '../../utilities/scoreRecords';
+import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
 import type { Car } from './classes/Car';
 import { CircuitRace } from './classes/CircuitRace';
 import { config, isDemo } from './classes/Config';
-import { drawGamepadControls } from '../../utilities/driveIndicators';
 import { TimingBoard } from './ui/TimingBoard';
 import { TrackScoreBoard } from './ui/TrackScoreBoard';
 import {
   brainId,
-  scoreBoardRows,
   type defaultState,
   globalRecordForGroup,
+  scoreBoardRows,
 } from './utilities';
-import { gameNow } from '../../utilities/gameClock';
 
 const neuralVisualizer = new Visualizer(config);
 
@@ -140,9 +140,7 @@ export default async (state: typeof defaultState) => {
     io,
     label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
     groupColor: (v) =>
-      v === 'mixed'
-        ? MIXED_COLOR
-        : layerColor(v, config.MAX_NETWORK_LAYERS),
+      v === 'mixed' ? MIXED_COLOR : layerColor(v, config.MAX_NETWORK_LAYERS),
     ...trainerPanelScores('circuit'),
     resetLocal: resetBrainSaves,
     reinitialize: () => race?.initialize(),
@@ -633,7 +631,7 @@ export default async (state: typeof defaultState) => {
         displayedGroup =
           followed instanceof MixedNetwork
             ? 'mixed'
-            : camTarget?.brainLayers ?? null;
+            : (camTarget?.brainLayers ?? null);
         // a distilling car shows its brain next to its teacher, with the live
         // training error on the controls
         neuralVisualizer.renderNetwork(
@@ -697,8 +695,8 @@ export default async (state: typeof defaultState) => {
       (follow === 'mixed'
         ? car.brain instanceof MixedNetwork
         : follow > 0
-        ? car.brainLayers === follow && !(car.brain instanceof MixedNetwork)
-        : true);
+          ? car.brainLayers === follow && !(car.brain instanceof MixedNetwork)
+          : true);
     // the leaderboard sort runs on HUD ticks only, so the camera target
     // resolves the leader with a single max-score scan
     let leader: Car | undefined;

@@ -1,17 +1,12 @@
 import { MixedNetwork } from '../../ai/Mixed';
-import { brainKey } from '../../utilities/groupScores';
 import type { NeuralNetwork } from '../../ai/Network';
 import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
 import { fileUtilities } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
-import { getColorScale } from '../../utilities/colors';
 import { createCockpit } from '../../utilities/cockpit';
-import { drawGamepadControls } from '../../utilities/driveIndicators';
-import { createScoreBoard } from '../../utilities/scoreBoard';
-import type { GroupActionsOptions } from '../../utilities/groupActions';
-import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
+import { getColorScale } from '../../utilities/colors';
 import {
   createCanvas,
   createFrameMeter,
@@ -19,19 +14,21 @@ import {
   isEditableTarget,
   resizeCanvas,
 } from '../../utilities/dom';
+import { drawGamepadControls } from '../../utilities/driveIndicators';
+import { gameNow } from '../../utilities/gameClock';
+import type { GroupActionsOptions } from '../../utilities/groupActions';
+import { brainKey } from '../../utilities/groupScores';
+import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
+import { createScoreBoard } from '../../utilities/scoreBoard';
+import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
-import {
-  bestOnSeed,
-  trainerPanelScores,
-} from '../../utilities/scoreRecords';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
 import { CAMERA_LERP, climbCameraCenterY } from './camera';
 import { ClimbRace } from './classes/ClimbRace';
 import { config, isDemo } from './classes/Config';
 import type { Player } from './classes/Player';
-import { brainId, scoreBoardRows, type defaultState } from './utilities';
-import { gameNow } from '../../utilities/gameClock';
+import { brainId, type defaultState, scoreBoardRows } from './utilities';
 
 const neuralVisualizer = new Visualizer(config);
 
@@ -85,9 +82,7 @@ export default async (state: typeof defaultState) => {
     io,
     label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
     groupColor: (v) =>
-      v === 'mixed'
-        ? MIXED_COLOR
-        : layerColor(v, config.MAX_NETWORK_LAYERS),
+      v === 'mixed' ? MIXED_COLOR : layerColor(v, config.MAX_NETWORK_LAYERS),
     ...trainerPanelScores('climb'),
     resetLocal: resetBrainSaves,
     reinitialize: () => race.initialize(),

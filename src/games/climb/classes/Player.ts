@@ -1,5 +1,9 @@
-import { type OutputRanges, clampToRange, NeuralNetwork } from '../../../ai/Network';
 import { DistillDriver, type Distiller } from '../../../ai/distill';
+import {
+  clampToRange,
+  NeuralNetwork,
+  type OutputRanges,
+} from '../../../ai/Network';
 import { CTRL_COLORS } from '../../../ai/utils';
 import { getRandomColor } from '../../../utilities/colors';
 import { clamp } from '../../../utilities/math';
@@ -302,10 +306,7 @@ export class Player {
         // the steering outputs apply in [0, 1], the range the training trains
         // toward
         this.controls.left = clampToRange(outputs[0], CLIMB_OUTPUT_RANGES[0]);
-        this.controls.right = clampToRange(
-          outputs[1],
-          CLIMB_OUTPUT_RANGES[1],
-        );
+        this.controls.right = clampToRange(outputs[1], CLIMB_OUTPUT_RANGES[1]);
         this.controls.writeJump(outputs[2]);
       }
     }

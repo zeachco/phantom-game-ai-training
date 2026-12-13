@@ -3,9 +3,9 @@ import { MixedNetwork } from '../src/ai/Mixed';
 import {
   clampOutput,
   NeuralNetwork,
-  teachingRate,
   TEACHING_FRAMES,
   TEACHING_RATE,
+  teachingRate,
 } from '../src/ai/Network';
 import type { ModelsByLayerCount } from '../src/ai/utils';
 import { ClimbRace } from '../src/games/climb/classes/ClimbRace';
@@ -20,11 +20,7 @@ import {
   trainFromKey,
   withTrainedBrain,
 } from '../src/utilities/trainFrom';
-import {
-  installLocalStorage,
-  makeStorage,
-  seededGenerator,
-} from './testEnv';
+import { installLocalStorage, makeStorage, seededGenerator } from './testEnv';
 
 /** Minimal localStorage so the train-from persistence can run headless. */
 function stubStorage() {
@@ -101,15 +97,15 @@ test('MixedNetwork.fromSave rebuilds a drivable brain from a raw save', () => {
     hiddenNodes: 3,
   });
   expect(rebuilt).toBeInstanceOf(MixedNetwork);
-  expect(JSON.stringify(rebuilt!.levels.map((level) => level.weights))).toBe(
+  expect(JSON.stringify(rebuilt?.levels.map((level) => level.weights))).toBe(
     JSON.stringify(mixed.levels.map((level) => level.weights)),
   );
-  expect(rebuilt!.score).toBe(mixed.score);
+  expect(rebuilt?.score).toBe(mixed.score);
 
   // the rebuilt brain routes exactly like the original and the shared
   // experts came through untouched
   const input = [0.1, 0.4, 0.7, 0.2];
-  expect(rebuilt!.process(input)).toEqual(mixed.process(input));
+  expect(rebuilt?.process(input)).toEqual(mixed.process(input));
   expect(
     JSON.stringify(
       experts.map((expert) => expert.levels.map((level) => level.weights)),
@@ -233,10 +229,10 @@ test('a distilling group is driven by the teacher while its own brains backpropa
 
     // a constant teacher champion in group 1
     const group1 = race.groups.find((g) => g.layer === 1)!;
-    const free = race.groups.find((g) => g.layer === 3)!.pool[0];
+    const free = race.groups.find((g) => g.layer === 3)?.pool[0];
     const teacher = new NeuralNetwork(
-      free.brain!.inputCount,
-      free.brain!.outputCount,
+      free.brain?.inputCount,
+      free.brain?.outputCount,
       1,
     );
     teacher.process = () => [0.9, 0.1, 0];
@@ -246,7 +242,7 @@ test('a distilling group is driven by the teacher while its own brains backpropa
     // a group can never distill from itself
     expect(race.setTrainFrom(1, 1)).toBe(false);
     expect(race.setTrainFrom(2, 1)).toBe(true);
-    expect(race.groups.find((g) => g.layer === 2)!.trainFrom).toBe(1);
+    expect(race.groups.find((g) => g.layer === 2)?.trainFrom).toBe(1);
     expect(race.teacherScore(2)).toBe(42);
     expect(race.teacherScore(1)).toBeNull();
 
@@ -259,10 +255,10 @@ test('a distilling group is driven by the teacher while its own brains backpropa
     expect(student.label.endsWith(TRAINING_EMOJI)).toBe(true);
 
     const studentBefore = JSON.stringify(
-      student.brain!.levels.map((level) => level.weights),
+      student.brain?.levels.map((level) => level.weights),
     );
     const freeBefore = JSON.stringify(
-      free.brain!.levels.map((level) => level.weights),
+      free.brain?.levels.map((level) => level.weights),
     );
     race.update(1000);
 
@@ -270,13 +266,13 @@ test('a distilling group is driven by the teacher while its own brains backpropa
     expect(student.teacher).toBe(teacher);
     // ...and the student brain has taken a gradient step toward it
     expect(
-      JSON.stringify(student.brain!.levels.map((level) => level.weights)),
+      JSON.stringify(student.brain?.levels.map((level) => level.weights)),
     ).not.toBe(studentBefore);
 
     // the free group trains on its own brains, untouched
     expect(free.teacher).toBeNull();
     expect(
-      JSON.stringify(free.brain!.levels.map((level) => level.weights)),
+      JSON.stringify(free.brain?.levels.map((level) => level.weights)),
     ).toBe(freeBefore);
 
     // freeing the group back to its own brains nulls the teacher and gives the
@@ -304,10 +300,10 @@ test('a champion loaded from the saves (plain data) still drives as a teacher', 
     race.initialize();
 
     const group1 = race.groups.find((g) => g.layer === 1)!;
-    const probe = race.groups.find((g) => g.layer === 2)!.pool[0];
+    const probe = race.groups.find((g) => g.layer === 2)?.pool[0];
     const source = new NeuralNetwork(
-      probe.brain!.inputCount,
-      probe.brain!.outputCount,
+      probe.brain?.inputCount,
+      probe.brain?.outputCount,
       1,
     );
     // what loadModels hands back: the same data as a save, but no methods
@@ -316,9 +312,9 @@ test('a champion loaded from the saves (plain data) still drives as a teacher', 
     group1.best = { brain: raw, score: 42 };
 
     expect(race.setTrainFrom(2, 1)).toBe(true);
-    const student = race.groups.find((g) => g.layer === 2)!.pool[0];
+    const student = race.groups.find((g) => g.layer === 2)?.pool[0];
     const studentBefore = JSON.stringify(
-      student.brain!.levels.map((level) => level.weights),
+      student.brain?.levels.map((level) => level.weights),
     );
     race.update(1000);
 
@@ -326,11 +322,11 @@ test('a champion loaded from the saves (plain data) still drives as a teacher', 
     expect(student.teacher).not.toBe(raw);
     expect(student.teacher).toBeInstanceOf(NeuralNetwork);
     expect(
-      JSON.stringify(student.teacher!.levels.map((level) => level.weights)),
+      JSON.stringify(student.teacher?.levels.map((level) => level.weights)),
     ).toBe(JSON.stringify(source.levels.map((level) => level.weights)));
     // ...and the student brain took a gradient step toward it
     expect(
-      JSON.stringify(student.brain!.levels.map((level) => level.weights)),
+      JSON.stringify(student.brain?.levels.map((level) => level.weights)),
     ).not.toBe(studentBefore);
 
     // the same hydrated brain is reused on the next frames, not re-hydrated
@@ -361,13 +357,13 @@ test('persisted train-from selections survive a race re-initialization', () => {
     race.initialize();
 
     // restored from storage on a fresh load
-    expect(race.groups.find((g) => g.layer === 2)!.trainFrom).toBe(3);
-    expect(race.groups.find((g) => g.layer === 4)!.trainFrom).toBeNull();
+    expect(race.groups.find((g) => g.layer === 2)?.trainFrom).toBe(3);
+    expect(race.groups.find((g) => g.layer === 4)?.trainFrom).toBeNull();
 
     // a full re-initialize rebuilds the pools and keeps the selection
     race.initialize();
-    expect(race.groups.find((g) => g.layer === 2)!.trainFrom).toBe(3);
-    expect(race.groups.find((g) => g.layer === 4)!.trainFrom).toBeNull();
+    expect(race.groups.find((g) => g.layer === 2)?.trainFrom).toBe(3);
+    expect(race.groups.find((g) => g.layer === 4)?.trainFrom).toBeNull();
   } finally {
     env.restore();
   }
@@ -392,13 +388,13 @@ test('a training run freezes the student score and never promotes or saves', () 
     expect(race.setTrainFrom(2, 1)).toBe(true);
     const group2 = race.groups.find((g) => g.layer === 2)!;
     const student = group2.pool[0];
-    const frozen = student.brain!.score;
+    const frozen = student.brain?.score;
     const seedBefore = group2.scores.seed;
     const savedBefore = saved.length;
 
     // the climber is teacher-driven, so the run earns nothing for the student
     for (let now = 0; now < 40; now++) race.update(now * 16);
-    expect(student.brain!.score).toBe(frozen);
+    expect(student.brain?.score).toBe(frozen);
     expect(group2.scores.seed).toBe(seedBefore);
     expect(group2.best).toBeNull();
     expect(saved.length).toBe(savedBefore);
@@ -477,7 +473,7 @@ test('the next generation starts from the weights the student just learned', () 
     // train for a while, then remember what the student learned
     for (let now = 0; now < 30; now++) race.update(now * 16);
     const learned = JSON.stringify(
-      group2.pool[0].brain!.levels.map((level) => level.weights),
+      group2.pool[0].brain?.levels.map((level) => level.weights),
     );
 
     // the run ends on a new seed and hands the trained weights to group 2
@@ -501,7 +497,7 @@ test('the next generation starts from the weights the student just learned', () 
     // the freshly spawned first slot mutates with a zero factor: an exact copy
     expect(
       JSON.stringify(
-        trainedGroup.pool[0].brain!.levels.map((level) => level.weights),
+        trainedGroup.pool[0].brain?.levels.map((level) => level.weights),
       ),
     ).toBe(learned);
   } finally {
@@ -518,9 +514,7 @@ test('a long distillation stays finite instead of overflowing', () => {
   const student = new NeuralNetwork(25, 3, 1);
   for (let i = 0; i < 2000; i++) student.train(inputs, teacher.process(inputs));
 
-  const weights = student.levels.flatMap((level) =>
-    level.weights.flatMap((row) => row),
-  );
+  const weights = student.levels.flatMap((level) => level.weights.flat());
   expect(weights.every((weight) => Number.isFinite(weight))).toBe(true);
   expect(Math.max(...weights.map(Math.abs))).toBeLessThan(1000);
   // and it did learn: the applied control follows the teacher
@@ -585,9 +579,7 @@ test('a deep teacher is distilled through the clamped signal without diverging',
     student.train(inputs, teacher.process(inputs), teachingRate(frame));
   }
 
-  const weights = student.levels.flatMap((level) =>
-    level.weights.flatMap((row) => row),
-  );
+  const weights = student.levels.flatMap((level) => level.weights.flat());
   expect(weights.every((weight) => Number.isFinite(weight))).toBe(true);
   expect(Math.max(...weights.map(Math.abs))).toBeLessThan(1000);
   // it cannot fully copy a saturated 9 level teacher, but it closes over half
@@ -613,8 +605,8 @@ test('a strong current-track group is not retrained despite the lowest global to
     for (const group of race.groups)
       if (group !== student) group.scores.history = { '999': 80000 };
     const teacher = new NeuralNetwork(
-      guide.pool[0].brain!.inputCount,
-      guide.pool[0].brain!.outputCount,
+      guide.pool[0].brain?.inputCount,
+      guide.pool[0].brain?.outputCount,
       1,
     );
     teacher.process = () => [0.9, 0.1, 0];
@@ -664,8 +656,8 @@ test('a group in the lower tier of both rankings restarts as a student', () => {
         group.scores.history = { '999': 80000 };
       }
     const teacher = new NeuralNetwork(
-      guide.pool[0].brain!.inputCount,
-      guide.pool[0].brain!.outputCount,
+      guide.pool[0].brain?.inputCount,
+      guide.pool[0].brain?.outputCount,
       1,
     );
     teacher.process = () => [0.9, 0.1, 0];
@@ -728,17 +720,20 @@ test('a qualifying regular group takes the guide slot over the mixed group', () 
       distillRun: false,
       teacher: null,
       hydratedTeacher: null,
-      scores: { current: 0, total: 0, seed: 1000, phantom: 0, history: {}, finished: {} },
+      scores: {
+        current: 0,
+        total: 0,
+        seed: 1000,
+        phantom: 0,
+        history: {},
+        finished: {},
+      },
     };
     race.groups.push(mixed);
 
     // layer 2 trails the mixed group but is the strongest regular group with
     // a champion to hand over; every other regular group lags behind
-    const teacher = new NeuralNetwork(
-      probe.inputCount,
-      probe.outputCount,
-      1,
-    );
+    const teacher = new NeuralNetwork(probe.inputCount, probe.outputCount, 1);
     teacher.process = () => [0.9, 0.1, 0];
     teacher.score = 80000;
     guide.best = { brain: teacher, score: 80000 };
@@ -800,11 +795,7 @@ test('a group that already finished this track takes the guide slot', () => {
     finisher.scores.finished[String(race.seed)] = true;
     const champion = (group: Group, score: number) => {
       const probe = group.pool[0].brain!;
-      const brain = new NeuralNetwork(
-        probe.inputCount,
-        probe.outputCount,
-        1,
-      );
+      const brain = new NeuralNetwork(probe.inputCount, probe.outputCount, 1);
       brain.process = () => [0.9, 0.1, 0];
       brain.score = score;
       group.best = { brain, score };
@@ -860,11 +851,7 @@ test('the guide mixes the global total and current-track progress', () => {
     trackLeader.scores.history = { '999': 85000 };
     const champion = (group: Group, score: number) => {
       const probe = group.pool[0].brain!;
-      const brain = new NeuralNetwork(
-        probe.inputCount,
-        probe.outputCount,
-        1,
-      );
+      const brain = new NeuralNetwork(probe.inputCount, probe.outputCount, 1);
       brain.process = () => [0.9, 0.1, 0];
       brain.score = score;
       group.best = { brain, score };
@@ -917,11 +904,7 @@ test('the mixed group pilots the run when no regular group qualifies', () => {
     // ...but only one holds a champion, and it is not ahead on the track:
     // it fails the mix gate, so no regular group qualifies
     regular.scores.seed = 0;
-    const teacher = new NeuralNetwork(
-      probe.inputCount,
-      probe.outputCount,
-      1,
-    );
+    const teacher = new NeuralNetwork(probe.inputCount, probe.outputCount, 1);
     teacher.process = () => [0.9, 0.1, 0];
     teacher.score = 80000;
     regular.best = { brain: teacher, score: 80000 };

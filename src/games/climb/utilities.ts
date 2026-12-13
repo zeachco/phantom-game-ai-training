@@ -1,4 +1,5 @@
 import type { ModelsByLayerCount } from '../../ai/utils';
+import { MIXED_COLOR } from '../../utilities/ai/colors';
 import {
   brainId,
   brainKey,
@@ -10,7 +11,6 @@ import {
 } from '../../utilities/groupScores';
 import type { ScoreBoardRow } from '../../utilities/scoreBoard';
 import { scoreBoardRows as sharedScoreBoardRows } from '../../utilities/scoreBoard';
-import { MIXED_COLOR } from '../../utilities/ai/colors';
 import { config } from './classes/Config';
 import type { Player } from './classes/Player';
 import type { Tower } from './classes/Tower';

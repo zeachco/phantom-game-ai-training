@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 import type { Ball } from '../src/games/cave/classes/Ball';
 import type { Cave } from '../src/games/cave/classes/Cave';
+import { config } from '../src/games/cave/classes/Config';
 import { Sensor } from '../src/games/cave/classes/Sensor';
 import { SensorViz } from '../src/games/cave/classes/SensorViz';
-import { config } from '../src/games/cave/classes/Config';
 
 /** Every ray misses, so readings come back 0 and rays draw at full reach.
  *  Every checkpoint sits straight down -z from the posed ball, so the

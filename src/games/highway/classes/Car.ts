@@ -1,21 +1,25 @@
-import { type OutputRanges, clampToRange, NeuralNetwork } from '../../../ai/Network';
 import { DistillDriver, type Distiller } from '../../../ai/distill';
+import {
+  clampToRange,
+  NeuralNetwork,
+  type OutputRanges,
+} from '../../../ai/Network';
+import carImg from '../../../assets/car.png';
 import { getRandomColor } from '../../../utilities/colors';
+import { gameNow } from '../../../utilities/gameClock';
 import {
   type AABB,
   aabbOverlap,
   orientedRectPolygon,
   polysIntersect,
-  type Vector,
   updateAABB,
+  type Vector,
 } from '../../../utilities/math';
-import carImg from '../../../assets/car.png';
 import { ControlType } from '../../../utilities/types';
 import { config } from './Config';
 import { Controls } from './Controls';
 import type { DeathRay } from './DeathRay';
 import { Sensor } from './Sensor';
-import { gameNow } from '../../../utilities/gameClock';
 
 /**
  * The range the physics applies to each control, indexed like the brain's
@@ -163,8 +167,7 @@ export class Car {
     // gain is old_y - y. Lateral movement and total distance earn nothing.
     // The teacher supplies the controls, but this is still the trainee's run:
     // retain the progress made along the teacher-driven trajectory.
-    if (this.brain)
-      this.brain.score += old_y - this.y;
+    if (this.brain) this.brain.score += old_y - this.y;
 
     this.#createPolygon();
     this.damaged = this.#assessDamage(roadBorders, traffic);

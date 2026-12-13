@@ -5,16 +5,12 @@
  * train-from structure rule (any depth, matching I/O only).
  */
 import { expect, test } from 'bun:test';
+import { brainIoMatches, Distiller, distillStep } from '../src/ai/distill';
 import {
   clampToRange,
-  type OutputRanges,
   NeuralNetwork,
+  type OutputRanges,
 } from '../src/ai/Network';
-import {
-  brainIoMatches,
-  Distiller,
-  distillStep,
-} from '../src/ai/distill';
 import { seededGenerator } from './testEnv';
 
 /** a brain with reproducible weights, like the games initialise them */
@@ -81,7 +77,14 @@ test('a student of a different depth distils a teacher with the same I/O', () =>
   let distiller: Distiller | null = null;
   const measure = seededGenerator(7);
   for (let f = 0; f < 12_000; f++) {
-    distiller = distillStep(distiller, student, teacher, makeInput(measure), f, ranges);
+    distiller = distillStep(
+      distiller,
+      student,
+      teacher,
+      makeInput(measure),
+      f,
+      ranges,
+    );
   }
   const end = appliedGap(student, teacher, ranges, seededGenerator(2), 1000);
   // the distiller's probe draws from Math.random, so the run-to-run

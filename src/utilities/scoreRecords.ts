@@ -1,5 +1,5 @@
 import { MIXED_KIND } from '../ai/Mixed';
-import { scoreKey, type ScoreGroup } from './groupScores';
+import { type ScoreGroup, scoreKey } from './groupScores';
 import { readJson } from './storage';
 
 /**

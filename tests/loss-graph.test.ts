@@ -31,6 +31,7 @@ describe('distiller loss history', () => {
  * the canvas gets a proxy context that accepts any method or style.
  */
 interface AnyEl {
+  // biome-ignore lint/suspicious/noExplicitAny: the proxy stub accepts any DOM access, typing it would defeat the stub
   [key: string]: any;
 }
 

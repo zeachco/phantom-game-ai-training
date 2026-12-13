@@ -1,5 +1,5 @@
-import type { Vector } from '../../../utilities/math';
 import { gameNow } from '../../../utilities/gameClock';
+import type { Vector } from '../../../utilities/math';
 
 /**
  * A gate across the road, claimed in order one per lap. The order is what

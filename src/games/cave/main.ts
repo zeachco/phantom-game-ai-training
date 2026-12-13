@@ -1,36 +1,33 @@
 import * as THREE from 'three';
 import { MixedNetwork } from '../../ai/Mixed';
-import { brainKey } from '../../utilities/groupScores';
 import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
 import { fileUtilities } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
-import { getColorScale } from '../../utilities/colors';
 import {
   createCockpit,
   createSpeedo,
   updateTimingLine,
 } from '../../utilities/cockpit';
+import { getColorScale } from '../../utilities/colors';
 import { createFrameMeter, isEditableTarget } from '../../utilities/dom';
-import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
-import { createScoreBoard } from '../../utilities/scoreBoard';
+import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
+import { brainKey } from '../../utilities/groupScores';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
+import { createScoreBoard } from '../../utilities/scoreBoard';
+import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
-import {
-  bestOnSeed,
-  trainerPanelScores,
-} from '../../utilities/scoreRecords';
 import { GameLoop } from '../../utilities/three/GameLoop';
+import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
 import type { Ball } from './classes/Ball';
 import { CaveRace } from './classes/CaveRace';
 import { ChaseCamera } from './classes/ChaseCamera';
 import { config, isDemo } from './classes/Config';
 import { SensorViz } from './classes/SensorViz';
 import { type defaultState, scoreBoardRows } from './utilities';
-import { gameNow } from '../../utilities/gameClock';
 
 type CaveState = typeof defaultState;
 
@@ -162,9 +159,7 @@ export default async (state: CaveState) => {
     io,
     label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
     groupColor: (v) =>
-      v === 'mixed'
-        ? MIXED_COLOR
-        : layerColor(v, config.MAX_NETWORK_LAYERS),
+      v === 'mixed' ? MIXED_COLOR : layerColor(v, config.MAX_NETWORK_LAYERS),
     ...trainerPanelScores('cave'),
     resetLocal: resetBrainSaves,
     reinitialize: () => {

@@ -56,7 +56,7 @@ export class PathCheck {
       const gapArc = config.CAVE_PATH_MIN_GAP / radius;
       for (const col of inBand) {
         const half = col.angleWidth * 1.5;
-        const gapLeft = (col.angle - half) - (Math.PI - band);
+        const gapLeft = col.angle - half - (Math.PI - band);
         const gapRight = Math.PI + band - (col.angle + half);
         if (Math.max(gapLeft, gapRight) * radius < config.CAVE_PATH_MIN_GAP) {
           // Slide the column out of the band far enough that the wider side

@@ -1,7 +1,13 @@
-import { type OutputRanges, clampToRange, NeuralNetwork } from '../../../ai/Network';
 import { DistillDriver, type Distiller } from '../../../ai/distill';
+import {
+  clampToRange,
+  NeuralNetwork,
+  type OutputRanges,
+} from '../../../ai/Network';
 import { CTRL_COLORS } from '../../../ai/utils';
+import carImg from '../../../assets/car.png';
 import { getRandomColor } from '../../../utilities/colors';
+import { gameNow } from '../../../utilities/gameClock';
 import {
   type AABB,
   aabbOverlap,
@@ -11,17 +17,15 @@ import {
   lerp,
   orientedRectPolygon,
   polysIntersect,
-  type Vector,
   updateAABB,
+  type Vector,
 } from '../../../utilities/math';
-import carImg from '../../../assets/car.png';
 import { ControlType } from '../../../utilities/types';
 import type { Circuit } from './Circuit';
 import { config } from './Config';
 import { Controls } from './Controls';
 import type { Obstacle } from './Obstacle';
 import { Sensor } from './Sensor';
-import { gameNow } from '../../../utilities/gameClock';
 
 /** the gate line shades by misalignment, quantized so no string is built per frame */
 const GATE_COLORS = new Array(21).fill(0).map((_s, i) => {
@@ -329,7 +333,10 @@ export class Car {
         const [throttle, left, right] = outputs;
         // apply each output through its applied range, the same range the
         // training trains toward
-        this.controls.throttle = clampToRange(throttle, CIRCUIT_OUTPUT_RANGES[0]);
+        this.controls.throttle = clampToRange(
+          throttle,
+          CIRCUIT_OUTPUT_RANGES[0],
+        );
         this.controls.left = clampToRange(left, CIRCUIT_OUTPUT_RANGES[1]);
         this.controls.right = clampToRange(right, CIRCUIT_OUTPUT_RANGES[2]);
       }

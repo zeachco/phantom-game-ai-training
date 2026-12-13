@@ -1,7 +1,7 @@
-import { ControlType } from '../../../utilities/types';
-import { applyDeadzone, clamp } from '../../../utilities/math';
-import { findStandardGamepad } from '../../../utilities/inputs/gamepadApi';
 import { isEditableTarget } from '../../../utilities/dom';
+import { findStandardGamepad } from '../../../utilities/inputs/gamepadApi';
+import { applyDeadzone, clamp } from '../../../utilities/math';
+import { ControlType } from '../../../utilities/types';
 
 export class Controls {
   /** signed throttle: > 0 gas, < 0 brake / reverse, 0 neutral — floats welcome */

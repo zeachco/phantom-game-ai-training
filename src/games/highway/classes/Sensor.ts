@@ -1,8 +1,4 @@
-import {
-  lerp,
-  segmentHitsAABB,
-  type Vector,
-} from '../../../utilities/math';
+import { lerp, segmentHitsAABB, type Vector } from '../../../utilities/math';
 import { RayFan2D } from '../../../utilities/sensors/RayFan2D';
 import type { Car } from './Car';
 import { config } from './Config';

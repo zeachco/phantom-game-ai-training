@@ -8,9 +8,9 @@ import {
   Triangle,
   Vector3,
 } from 'three';
+import { Ball } from '../src/games/cave/classes/Ball';
 import { Cave } from '../src/games/cave/classes/Cave';
 import { config } from '../src/games/cave/classes/Config';
-import { Ball } from '../src/games/cave/classes/Ball';
 
 function cave(seed: number, scene = new Scene()) {
   const previous = globalThis.document;
@@ -26,7 +26,7 @@ function cave(seed: number, scene = new Scene()) {
 }
 
 const angleDist = (a: number, b: number) => {
-  let d = Math.abs(a - b) % (Math.PI * 2);
+  const d = Math.abs(a - b) % (Math.PI * 2);
   return d > Math.PI ? Math.PI * 2 - d : d;
 };
 

@@ -18,8 +18,9 @@ type Acceptance =
 
 export function decideModelAcceptance(input: AcceptanceInput): Acceptance {
   if (
-    input.game === "circuit" &&
-    (!Number.isInteger(input.trackCount) || (input.trackCount as number) < MIN_CIRCUIT_TRACKS)
+    input.game === 'circuit' &&
+    (!Number.isInteger(input.trackCount) ||
+      (input.trackCount as number) < MIN_CIRCUIT_TRACKS)
   ) {
     return {
       ok: false,
@@ -32,7 +33,8 @@ export function decideModelAcceptance(input: AcceptanceInput): Acceptance {
     return {
       ok: false,
       status: 409,
-      reason: "not-better: the group already holds a model with a higher global score",
+      reason:
+        'not-better: the group already holds a model with a higher global score',
     };
   }
   return { ok: true };

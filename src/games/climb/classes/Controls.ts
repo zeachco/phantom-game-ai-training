@@ -1,7 +1,7 @@
-import { ControlType } from '../../../utilities/types';
-import { applyDeadzone } from '../../../utilities/math';
-import { findStandardGamepad } from '../../../utilities/inputs/gamepadApi';
 import { isEditableTarget } from '../../../utilities/dom';
+import { findStandardGamepad } from '../../../utilities/inputs/gamepadApi';
+import { applyDeadzone } from '../../../utilities/math';
+import { ControlType } from '../../../utilities/types';
 
 /**
  * Climb controls: left, right and jump. Arrows/WASD and the left stick move,

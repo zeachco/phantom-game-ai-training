@@ -42,11 +42,7 @@ export const mixedColor = (brain: MixedNetwork) =>
 
 const modelColor = (model: ModelsByLayerCount[number]) =>
   isMixed(model)
-    ? savedMixedNetworkColor(
-        model,
-        config.MAX_NETWORK_LAYERS,
-        MIXED_COLOR,
-      )
+    ? savedMixedNetworkColor(model, config.MAX_NETWORK_LAYERS, MIXED_COLOR)
     : layerColor(model.levels.length, config.MAX_NETWORK_LAYERS);
 
 /** A saved model's ghost row: its name (mixed drops the layer count), the

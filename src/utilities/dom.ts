@@ -165,4 +165,3 @@ export function createLegend(lines: string[]): HTMLDivElement {
   });
   return legend;
 }
-

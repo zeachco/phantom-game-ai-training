@@ -10,6 +10,6 @@
     }
   },
   "files": {
-    "includes": ["**", "!**/presets/*.json"]
+    "includes": ["**", "!**/presets/*.json", "!dist"]
   }
 }

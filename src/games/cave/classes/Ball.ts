@@ -1,6 +1,10 @@
 import * as THREE from 'three';
-import { type OutputRanges, clampToRange, NeuralNetwork } from '../../../ai/Network';
 import { DistillDriver, type Distiller } from '../../../ai/distill';
+import {
+  clampToRange,
+  NeuralNetwork,
+  type OutputRanges,
+} from '../../../ai/Network';
 import { CTRL_COLORS } from '../../../ai/utils';
 import { getRandomColor } from '../../../utilities/colors';
 import { clamp, lerp } from '../../../utilities/math';

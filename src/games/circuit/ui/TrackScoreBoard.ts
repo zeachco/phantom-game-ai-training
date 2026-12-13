@@ -42,8 +42,7 @@ export function globalRows(
       };
     })
     .sort(
-      (a, b) =>
-        b.done - a.done || b.total - a.total || b.current - a.current,
+      (a, b) => b.done - a.done || b.total - a.total || b.current - a.current,
     );
 }
 

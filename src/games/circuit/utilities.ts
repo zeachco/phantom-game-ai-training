@@ -1,16 +1,12 @@
 import type { ModelsByLayerCount } from '../../ai/utils';
-import {
-  brainId,
-  brainKey,
-  type GroupBase,
-} from '../../utilities/groupScores';
+import { MIXED_COLOR } from '../../utilities/ai/colors';
+import { brainId, brainKey, type GroupBase } from '../../utilities/groupScores';
 import type { ScoreBoardRow } from '../../utilities/scoreBoard';
 import { scoreBoardRows as sharedScoreBoardRows } from '../../utilities/scoreBoard';
 import {
   globalRecordFromScores,
   scoreRecordForGroup,
 } from '../../utilities/scoreRecords';
-import { MIXED_COLOR } from '../../utilities/ai/colors';
 import type { Car } from './classes/Car';
 import type { Circuit } from './classes/Circuit';
 import { config } from './classes/Config';

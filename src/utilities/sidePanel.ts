@@ -197,10 +197,7 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
     canvas.style.setProperty('--network-color', networkColor(value));
     groupPanel.apply(value);
   };
-  const applyFollow = (
-    value: FollowValue,
-    origin: 'button' | 'key',
-  ) => {
+  const applyFollow = (value: FollowValue, origin: 'button' | 'key') => {
     paint(value);
     onFollow?.(value, origin);
   };

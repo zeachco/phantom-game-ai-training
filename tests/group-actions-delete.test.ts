@@ -134,7 +134,10 @@ function stubEnvironment() {
   const restoreStorage = installLocalStorage(storage);
   const origConfirm = Object.getOwnPropertyDescriptor(globalThis, 'confirm');
   const origFetch = globalThis.fetch;
-  const origRAF = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+  const origRAF = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'requestAnimationFrame',
+  );
 
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
@@ -165,12 +168,15 @@ function stubEnvironment() {
       return lastConfirmMsg;
     },
     restore() {
-      if (origDocument) Object.defineProperty(globalThis, 'document', origDocument);
+      if (origDocument)
+        Object.defineProperty(globalThis, 'document', origDocument);
       else Reflect.deleteProperty(globalThis, 'document');
       restoreStorage();
-      if (origConfirm) Object.defineProperty(globalThis, 'confirm', origConfirm);
+      if (origConfirm)
+        Object.defineProperty(globalThis, 'confirm', origConfirm);
       else Reflect.deleteProperty(globalThis, 'confirm');
-      if (origRAF) Object.defineProperty(globalThis, 'requestAnimationFrame', origRAF);
+      if (origRAF)
+        Object.defineProperty(globalThis, 'requestAnimationFrame', origRAF);
       else Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
       globalThis.fetch = origFetch;
     },
@@ -181,7 +187,9 @@ describe('groupActions Delete remote handler', () => {
   test('danger style modifier is added to deleteBtn', async () => {
     const env = stubEnvironment();
     try {
-      const { createGroupActions } = await import('../src/utilities/groupActions');
+      const { createGroupActions } = await import(
+        '../src/utilities/groupActions'
+      );
       const panel = createGroupActions({
         game: 'circuit',
         io: {
@@ -213,7 +221,9 @@ describe('groupActions Delete remote handler', () => {
       const root = panel.el as unknown as FakeElement;
       const deleteBtn = findBtn(root, 'Delete remote');
       expect(deleteBtn).toBeDefined();
-      expect(deleteBtn!.classList.contains('group-panel-btn-danger')).toBe(true);
+      expect(deleteBtn!.classList.contains('group-panel-btn-danger')).toBe(
+        true,
+      );
     } finally {
       env.restore();
     }
@@ -229,7 +239,10 @@ describe('groupActions Delete remote handler', () => {
       env.store.set('circuit_4', 'saved_model_data');
       env.store.set('circuit_mixed_2', 'saved_mixed_data');
 
-      globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      globalThis.fetch = (async (
+        url: string | URL | Request,
+        init?: RequestInit,
+      ) => {
         expect(init?.method).toBe('DELETE');
         expect(String(url)).toContain('group=circuit_4');
         return new Response(JSON.stringify({ deleted: 2 }), {
@@ -238,7 +251,9 @@ describe('groupActions Delete remote handler', () => {
         });
       }) as typeof fetch;
 
-      const { createGroupActions } = await import('../src/utilities/groupActions');
+      const { createGroupActions } = await import(
+        '../src/utilities/groupActions'
+      );
       const panel = createGroupActions({
         game: 'circuit',
         io: {
@@ -272,7 +287,10 @@ describe('groupActions Delete remote handler', () => {
         return undefined;
       }
 
-      const deleteBtn = findBtn(panel.el as unknown as FakeElement, 'Delete remote');
+      const deleteBtn = findBtn(
+        panel.el as unknown as FakeElement,
+        'Delete remote',
+      );
       expect(deleteBtn).toBeDefined();
 
       // Trigger click
@@ -299,14 +317,19 @@ describe('groupActions Delete remote handler', () => {
       const discarded: { layers: number; kind?: string }[] = [];
       let gameDiscarded = 0;
 
-      globalThis.fetch = (async (_url: string | URL | Request, _init?: RequestInit) => {
+      globalThis.fetch = (async (
+        _url: string | URL | Request,
+        _init?: RequestInit,
+      ) => {
         return new Response(JSON.stringify({ deleted: 0 }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
       }) as typeof fetch;
 
-      const { createGroupActions } = await import('../src/utilities/groupActions');
+      const { createGroupActions } = await import(
+        '../src/utilities/groupActions'
+      );
       const panel = createGroupActions({
         game: 'circuit',
         io: {
@@ -340,7 +363,10 @@ describe('groupActions Delete remote handler', () => {
         return undefined;
       }
 
-      const deleteBtn = findBtn(panel.el as unknown as FakeElement, 'Delete remote');
+      const deleteBtn = findBtn(
+        panel.el as unknown as FakeElement,
+        'Delete remote',
+      );
       const clickHandler = deleteBtn!.listeners['click']?.[0];
       await clickHandler();
 
@@ -364,7 +390,9 @@ describe('groupActions Delete remote handler', () => {
         throw new Error('network down');
       }) as typeof fetch;
 
-      const { createGroupActions } = await import('../src/utilities/groupActions');
+      const { createGroupActions } = await import(
+        '../src/utilities/groupActions'
+      );
       const panel = createGroupActions({
         game: 'circuit',
         io: {
@@ -398,7 +426,10 @@ describe('groupActions Delete remote handler', () => {
         return undefined;
       }
 
-      const deleteBtn = findBtn(panel.el as unknown as FakeElement, 'Delete remote');
+      const deleteBtn = findBtn(
+        panel.el as unknown as FakeElement,
+        'Delete remote',
+      );
       const clickHandler = deleteBtn!.listeners['click']?.[0];
       await clickHandler();
 
@@ -415,14 +446,19 @@ describe('groupActions Delete remote handler', () => {
       const discarded: { layers: number; kind?: string }[] = [];
       let gameDiscarded = 0;
 
-      globalThis.fetch = (async (_url: string | URL | Request, _init?: RequestInit) => {
+      globalThis.fetch = (async (
+        _url: string | URL | Request,
+        _init?: RequestInit,
+      ) => {
         return new Response(JSON.stringify({ deleted: 1 }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
       }) as typeof fetch;
 
-      const { createGroupActions } = await import('../src/utilities/groupActions');
+      const { createGroupActions } = await import(
+        '../src/utilities/groupActions'
+      );
       const panel = createGroupActions({
         game: 'circuit',
         io: {
@@ -456,7 +492,10 @@ describe('groupActions Delete remote handler', () => {
         return undefined;
       }
 
-      const deleteBtn = findBtn(panel.el as unknown as FakeElement, 'Delete remote');
+      const deleteBtn = findBtn(
+        panel.el as unknown as FakeElement,
+        'Delete remote',
+      );
       const clickHandler = deleteBtn!.listeners['click']?.[0];
       await clickHandler();
 
@@ -476,14 +515,19 @@ describe('groupActions Delete remote handler', () => {
       const discarded: { layers: number; kind?: string }[] = [];
       let gameDiscarded = 0;
 
-      globalThis.fetch = (async (_url: string | URL | Request, _init?: RequestInit) => {
+      globalThis.fetch = (async (
+        _url: string | URL | Request,
+        _init?: RequestInit,
+      ) => {
         return new Response(JSON.stringify({ deleted: 1 }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
       }) as typeof fetch;
 
-      const { createGroupActions } = await import('../src/utilities/groupActions');
+      const { createGroupActions } = await import(
+        '../src/utilities/groupActions'
+      );
       const panel = createGroupActions({
         game: 'circuit',
         io: {
@@ -517,7 +561,10 @@ describe('groupActions Delete remote handler', () => {
         return undefined;
       }
 
-      const deleteBtn = findBtn(panel.el as unknown as FakeElement, 'Delete remote');
+      const deleteBtn = findBtn(
+        panel.el as unknown as FakeElement,
+        'Delete remote',
+      );
       const clickHandler = deleteBtn!.listeners['click']?.[0];
       await clickHandler();
 
@@ -536,14 +583,19 @@ describe('groupActions Delete remote handler', () => {
     try {
       let resets = 0;
 
-      globalThis.fetch = (async (_url: string | URL | Request, _init?: RequestInit) => {
+      globalThis.fetch = (async (
+        _url: string | URL | Request,
+        _init?: RequestInit,
+      ) => {
         return new Response(JSON.stringify({ deleted: 2 }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
       }) as typeof fetch;
 
-      const { createGroupActions } = await import('../src/utilities/groupActions');
+      const { createGroupActions } = await import(
+        '../src/utilities/groupActions'
+      );
       const panel = createGroupActions({
         game: 'circuit',
         io: {
@@ -575,7 +627,10 @@ describe('groupActions Delete remote handler', () => {
         return undefined;
       }
 
-      const deleteBtn = findBtn(panel.el as unknown as FakeElement, 'Delete remote');
+      const deleteBtn = findBtn(
+        panel.el as unknown as FakeElement,
+        'Delete remote',
+      );
       const clickHandler = deleteBtn!.listeners['click']?.[0];
       await clickHandler();
 
@@ -590,11 +645,16 @@ describe('groupActions Delete remote handler', () => {
     try {
       let resets = 0;
 
-      globalThis.fetch = (async (_url: string | URL | Request, _init?: RequestInit) => {
+      globalThis.fetch = (async (
+        _url: string | URL | Request,
+        _init?: RequestInit,
+      ) => {
         throw new Error('network down');
       }) as typeof fetch;
 
-      const { createGroupActions } = await import('../src/utilities/groupActions');
+      const { createGroupActions } = await import(
+        '../src/utilities/groupActions'
+      );
       const panel = createGroupActions({
         game: 'circuit',
         io: {
@@ -626,7 +686,10 @@ describe('groupActions Delete remote handler', () => {
         return undefined;
       }
 
-      const deleteBtn = findBtn(panel.el as unknown as FakeElement, 'Delete remote');
+      const deleteBtn = findBtn(
+        panel.el as unknown as FakeElement,
+        'Delete remote',
+      );
       const clickHandler = deleteBtn!.listeners['click']?.[0];
       await clickHandler();
 
@@ -691,10 +754,12 @@ describe('groupActions Delete local handler', () => {
         state.gameDiscarded++;
       },
     };
-    const [{ createGroupActions }, { makeResetBrainSaves }] = await Promise.all([
-      import('../src/utilities/groupActions'),
-      import('../src/utilities/resetBrainSaves'),
-    ]);
+    const [{ createGroupActions }, { makeResetBrainSaves }] = await Promise.all(
+      [
+        import('../src/utilities/groupActions'),
+        import('../src/utilities/resetBrainSaves'),
+      ],
+    );
     const panel = createGroupActions({
       game: 'circuit',
       io,
@@ -745,9 +810,9 @@ describe('groupActions Delete local handler', () => {
       expect(state.fetchCalls[0]).toContain('group=circuit_4');
       expect(state.imported['circuit_4']).toBeDefined();
       // the server snapshot records the stored score
-      expect(
-        JSON.parse(env.store.get('phantom_base_circuit') ?? '{}'),
-      ).toEqual({ circuit_4: 1234 });
+      expect(JSON.parse(env.store.get('phantom_base_circuit') ?? '{}')).toEqual(
+        { circuit_4: 1234 },
+      );
       // and the race re-initializes to pick the imported brain up
       expect(state.reinitCount).toBe(1);
       expect(localBtn!.disabled).toBe(false);

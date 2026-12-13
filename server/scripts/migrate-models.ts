@@ -13,7 +13,7 @@
  * Or from the repo root with the connection string in the environment:
  *   MONGO_URL=... bun server/scripts/migrate-models.ts [--dry-run]
  */
-import { getDb, MongoNotReadyError } from "../src/db.ts";
+import { getDb, MongoNotReadyError } from '../src/db.ts';
 
 function fail(message: string): never {
   console.error(`✖ ${message}`);
@@ -21,18 +21,20 @@ function fail(message: string): never {
 }
 
 const args = process.argv.slice(2);
-const flags = new Set(args.filter((arg) => arg.startsWith("--")));
-const unknownFlags = [...flags].filter((flag) => flag !== "--dry-run");
-if (unknownFlags.length) fail(`unknown flag(s): ${unknownFlags.join(", ")}`);
+const flags = new Set(args.filter((arg) => arg.startsWith('--')));
+const unknownFlags = [...flags].filter((flag) => flag !== '--dry-run');
+if (unknownFlags.length) fail(`unknown flag(s): ${unknownFlags.join(', ')}`);
 
-const dryRun = flags.has("--dry-run");
+const dryRun = flags.has('--dry-run');
 
 async function main(): Promise<void> {
   const db = await getDb();
-  const collection = db.collection("models");
+  const collection = db.collection('models');
 
   if (dryRun) {
-    const count = await collection.countDocuments({ globalScore: { $exists: false } });
+    const count = await collection.countDocuments({
+      globalScore: { $exists: false },
+    });
     console.log(`dry-run: ${count} legacy model docs to backfill`);
   } else {
     const result = await collection.updateMany(
@@ -40,7 +42,7 @@ async function main(): Promise<void> {
       [
         {
           $set: {
-            globalScore: { $ifNull: ["$score", 0] },
+            globalScore: { $ifNull: ['$score', 0] },
           },
         },
       ],
@@ -54,7 +56,7 @@ main()
   .catch((err: unknown) => {
     if (err instanceof MongoNotReadyError) {
       fail(
-        "MONGO_URL is not configured: run from the server directory (its .env) or pass MONGO_URL",
+        'MONGO_URL is not configured: run from the server directory (its .env) or pass MONGO_URL',
       );
     }
     fail(err instanceof Error ? err.message : String(err));
