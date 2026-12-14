@@ -24,7 +24,9 @@ interface TestBrain {
   mutationFactor: number;
   kind: string;
   levels: { weights: number[][] }[];
-  expertIds?: string[];
+  // isSavedModel takes unknown on purpose: the tests below assign numeric
+  // and invalid slot ids to prove the validator tolerates or rejects them.
+  expertIds?: unknown[];
 }
 
 function brain(depth = 2, inSize = 4, outSize = 3): TestBrain {
