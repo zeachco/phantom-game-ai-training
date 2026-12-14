@@ -22,6 +22,7 @@ import {
   createLegend,
   createUpdateLimiter,
   ctx2d,
+  gameStage,
   resizeCanvas,
 } from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
@@ -67,7 +68,7 @@ const CAMERA_AHEAD_DISTANCE = 200;
 export default async (state: typeof defaultState) => {
   // the stage overlays the canvas; the canvas and every HUD element live in
   // it, so they track the canvas edges instead of the viewport
-  const stage = document.querySelector<HTMLDivElement>('.game-stage')!;
+  const stage = gameStage();
   const carCanvas = createCanvas();
   stage.appendChild(carCanvas);
 

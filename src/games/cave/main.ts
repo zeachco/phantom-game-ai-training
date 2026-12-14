@@ -11,7 +11,11 @@ import {
   updateTimingLine,
 } from '../../utilities/cockpit';
 import { getColorScale } from '../../utilities/colors';
-import { createFrameMeter, isEditableTarget } from '../../utilities/dom';
+import {
+  createFrameMeter,
+  gameStage,
+  isEditableTarget,
+} from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
@@ -73,7 +77,7 @@ export default async (state: CaveState) => {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // the stage overlays the canvas; the canvas and every HUD element live in
   // it, so they track the canvas edges instead of the viewport
-  const stage = document.querySelector<HTMLDivElement>('.game-stage')!;
+  const stage = gameStage();
   stage.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();

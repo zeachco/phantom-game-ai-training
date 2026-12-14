@@ -20,6 +20,6 @@
     "ci": "tsc && vite build --base=/phantom-game-ai-training",
     "preview": "vite preview",
     "format": "biome format --write .",
-    "lint": "biome check ."
+    "lint": "biome check . --error-on-warnings"
   }
 }

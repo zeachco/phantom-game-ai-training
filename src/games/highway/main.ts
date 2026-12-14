@@ -21,6 +21,7 @@ import {
   createLegend,
   createUpdateLimiter,
   ctx2d,
+  gameStage,
   resizeCanvas,
 } from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
@@ -102,7 +103,7 @@ function spawnStudents(
 export default async (state: typeof defaultState) => {
   // the stage overlays the canvas; the narrow road strip centers inside it,
   // and everything else tracks the canvas edges instead of the viewport
-  const stage = document.querySelector<HTMLDivElement>('.game-stage')!;
+  const stage = gameStage();
   const carCanvas = createCanvas();
   carCanvas.style.display = 'block';
   carCanvas.style.marginInline = 'auto';

@@ -32,6 +32,21 @@ export function createStage() {
 }
 
 /**
+ * The stage element index.ts creates before any game starts. Games mount
+ * their canvas and HUD inside it; a missing stage means the game module ran
+ * outside index.ts, which is a setup error, so throw with a clear message
+ * instead of failing on a null deref later.
+ */
+export function gameStage(): HTMLDivElement {
+  const stage = document.querySelector<HTMLDivElement>('.game-stage');
+  if (!stage)
+    throw new Error(
+      'missing .game-stage element: start the game through index.ts',
+    );
+  return stage;
+}
+
+/**
  * P toggles the pause in every game: the game loop halts (see GameLoop and
  * gameClock) and a PAUSED banner sits in the middle of the stage.
  */

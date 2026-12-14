@@ -795,19 +795,22 @@ export class Cave {
     return solid;
   }
 
+  /** Distance to the wall's front or back face, or null when the slab has
+   *  no such face. Callers keep the field optional, so a missing face
+   *  degrades to "no face info" instead of crashing the physics step. */
   #wallFaceDistance(
     wall: NonNullable<FeatureCell['wall']>,
     _s: number,
     point: Pt,
     direction: number,
-  ): WallFace {
+  ): WallFace | null {
     return this.#wallSolid(wall).contact(
       point.x,
       point.y,
       point.z,
       Infinity,
       direction < 0 ? 'front' : 'back',
-    )!;
+    );
   }
 
   /** Exact sphere contact with the triangles used to draw the bronze slabs. */
@@ -867,8 +870,11 @@ export class Cave {
         halfAcross: this.#wallHalfAngle(wall) * radius,
         ...(point
           ? {
-              frontFace: this.#wallFaceDistance(wall, wall.centerS, point, -1),
-              backFace: this.#wallFaceDistance(wall, back, point, 1),
+              frontFace:
+                this.#wallFaceDistance(wall, wall.centerS, point, -1) ??
+                undefined,
+              backFace:
+                this.#wallFaceDistance(wall, back, point, 1) ?? undefined,
             }
           : {}),
       };

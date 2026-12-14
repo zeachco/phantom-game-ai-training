@@ -12,6 +12,7 @@ import {
   createFrameMeter,
   createUpdateLimiter,
   ctx2d,
+  gameStage,
   isEditableTarget,
   resizeCanvas,
 } from '../../utilities/dom';
@@ -45,7 +46,7 @@ const JUMP_HISTORY = 80;
 export default async (state: typeof defaultState) => {
   // the stage overlays the canvas; the canvas and every HUD element live in
   // it, so they track the canvas edges instead of the viewport
-  const stage = document.querySelector<HTMLDivElement>('.game-stage')!;
+  const stage = gameStage();
   const gameCanvas = createCanvas();
   stage.appendChild(gameCanvas);
 
