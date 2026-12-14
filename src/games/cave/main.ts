@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { MixedNetwork } from '../../ai/Mixed';
-import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
+import {
+  beginUnload,
+  loadBaseModelsThen,
+  makeSubmitChecker,
+} from '../../ai/serverSync';
 import { fileUtilities } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
@@ -676,5 +680,10 @@ export default async (state: CaveState) => {
     if (event.key.toLowerCase() !== 'r') return;
     race.applyUserSeed(Math.max(0, race.seed + 1));
   });
-  window.addEventListener('beforeunload', () => race.saveAll());
+  // Like circuit: the models the final save promotes go straight to the
+  // server on a sendBeacon, instead of dying in the in-flight fetch chain.
+  window.addEventListener('beforeunload', () => {
+    beginUnload();
+    race.saveAll();
+  });
 };
