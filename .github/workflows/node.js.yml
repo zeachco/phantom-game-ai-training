@@ -1,4 +1,4 @@
-# Install with bun (see bun.lockb and mise.toml), build with tsc + vite, deploy ./dist to gh-pages.
+# Install with bun (see bun.lock and mise.toml), build with tsc + vite, deploy ./dist to gh-pages.
 
 name: CI
 

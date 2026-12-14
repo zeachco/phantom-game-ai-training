@@ -11,8 +11,8 @@
     "@biomejs/biome": "^2.5.13",
     "@types/three": "^0.139.0",
     "railway": "^3.15.0",
-    "typescript": "^4.8.3",
-    "vite": "^3.1.0"
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2"
   },
   "scripts": {
     "dev": "vite",
