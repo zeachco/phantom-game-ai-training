@@ -4,7 +4,7 @@
 
 - given 1000 cars and 3 layers
 - scores for each layers are
-1:100 2:50 3:10
+  1:100 2:50 3:10
 
 we want to have
 900% the amount of cars for layer 3 than for layer 1 and layer 2 about at 200% of layer 1
