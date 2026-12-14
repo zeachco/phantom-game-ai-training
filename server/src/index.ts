@@ -201,7 +201,9 @@ async function handleModels(
 
   if (req.method === 'DELETE') {
     // Delete every stored model for one { game, group } pair so the group can
-    // start over (and re-upload) from scratch.
+    // start over (and re-upload) from scratch. Deleting is the most
+    // destructive call on the API, so the caller identifies itself like every
+    // other mutating endpoint, and the deletion is logged for audit.
     const game = url.searchParams.get('game');
     if (!isGame(game))
       throw badRequest(`game must be one of: ${GAMES.join(', ')}`);
@@ -211,10 +213,14 @@ async function handleModels(
         'group is required (the storage key, e.g. "cave_5" or "circuit_mixed_2")',
       );
     }
+    const clientId = requireClientId(req, body);
     const db = await getDb();
     const result = await db
       .collection<ModelDoc>('models')
       .deleteMany({ game, group });
+    console.log(
+      `deleted ${result.deletedCount} model doc(s): game=${game} group=${group} by=${clientId}`,
+    );
     return { deleted: result.deletedCount };
   }
 
@@ -416,7 +422,7 @@ async function handle(req: Request): Promise<Response> {
         'GET /api/models?game=&group=&limit=&all=1':
           'best model per variant (game+group); all=1 returns the full ranked list',
         'DELETE /api/models?game=&group=':
-          'delete every stored model for one { game, group } pair',
+          'delete every stored model for one { game, group } pair (x-client-id required)',
         'POST /api/scores':
           'upload a score { game, score, seed?, group?, modelId? }',
         'GET /api/scores?game=&seed=&verified=&limit=':

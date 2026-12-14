@@ -344,7 +344,7 @@ export async function deleteRemoteModels(
   try {
     res = await timedFetch(
       `${SERVER_URL}/api/models?game=${encodeURIComponent(game)}&group=${encodeURIComponent(group)}`,
-      { method: 'DELETE' },
+      { method: 'DELETE', headers: { 'x-client-id': clientId() } },
     );
   } catch {
     return null;
