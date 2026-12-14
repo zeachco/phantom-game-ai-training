@@ -102,7 +102,7 @@ export class Controls {
     const dpadLeft = pad.buttons[14]?.pressed ? 1 : 0;
     const dpadRight = pad.buttons[15]?.pressed ? 1 : 0;
     this.#gamepadLeft = Math.max(axis < 0 ? -axis : 0, dpadLeft);
-    this.#gamepadRight = Math.max(axis > 0 ? axis : 0, dpadRight);
+    this.#gamepadRight = Math.max(Math.max(axis, 0), dpadRight);
 
     const primary = pad.buttons[0]?.pressed ?? false;
     if (primary && !this.#primaryHeld) this.#playerActive = true;

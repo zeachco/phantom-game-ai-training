@@ -40,7 +40,7 @@ export class Controls {
   #syncOutputs() {
     const gas = Math.max(
       this.#gasHeld ? 1 : 0,
-      this.#gamepadThrottle > 0 ? this.#gamepadThrottle : 0,
+      Math.max(this.#gamepadThrottle, 0),
     );
     const reverse = Math.max(
       this.#reverseHeld ? 1 : 0,
@@ -89,7 +89,7 @@ export class Controls {
     const dpadLeft = this.#buttonValue(pad, 14);
     const dpadRight = this.#buttonValue(pad, 15);
     this.#gamepadLeft = Math.max(axis < 0 ? -axis : 0, dpadLeft);
-    this.#gamepadRight = Math.max(axis > 0 ? axis : 0, dpadRight);
+    this.#gamepadRight = Math.max(Math.max(axis, 0), dpadRight);
 
     // Standard mapping: button 6 is L2 and button 7 is R2. R2 accelerates;
     // L2 brakes and then reverses, matching the keyboard's down/S behavior.

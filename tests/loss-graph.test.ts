@@ -158,26 +158,26 @@ describe('trainer loss graph row', () => {
 
       const row = findLossRow(panel.el as AnyEl);
       expect(row).toBeDefined();
-      const canvas = row!.children.find((c) => c.tagName === 'CANVAS');
+      const canvas = row?.children.find((c) => c.tagName === 'CANVAS');
       expect(canvas).toBeDefined();
 
       // null or empty: the row stays or returns to hidden
       panel.drawLossGraph(null);
-      expect(row!.hidden).toBe(true);
+      expect(row?.hidden).toBe(true);
 
       // a distilling student: the row shows and reports the newest loss
       panel.drawLossGraph([0.5, 0.3, 0.25, 0.25]);
-      expect(row!.hidden).toBe(false);
-      const value = row!.children.find(
+      expect(row?.hidden).toBe(false);
+      const value = row?.children.find(
         (c) => c.className === 'group-panel-value',
       );
       expect(value.textContent).toBe((0.25).toPrecision(2));
 
       panel.drawLossGraph([]);
-      expect(row!.hidden).toBe(true);
+      expect(row?.hidden).toBe(true);
 
       panel.drawLossGraph([1, 2]);
-      expect(row!.hidden).toBe(false);
+      expect(row?.hidden).toBe(false);
     } finally {
       restore();
     }

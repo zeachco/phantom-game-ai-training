@@ -189,11 +189,11 @@ describe('cave ball physics', () => {
     const cave = floor();
     const ball = new Ball(spawn, ControlType.AI, config.BALL_MAX_SPEED, 't', 1);
     const { inputCount, outputCount } = getCaveBrainDimensions(
-      ball.sensor!.rayCount,
+      ball.sensor?.rayCount,
     );
     // rayCount current readings + rayCount surface kinds, then the 4-value
     // ball block and the 10-value feature block
-    expect(inputCount).toBe(ball.sensor!.rayCount * 2 + 4 + 10);
+    expect(inputCount).toBe(ball.sensor?.rayCount * 2 + 4 + 10);
     expect(outputCount).toBe(3);
     expect(() => ball.update(cave)).not.toThrow();
   });
@@ -340,8 +340,8 @@ test('collapsed slab faces cannot invalidate a contact with a valid face', () =>
   );
   const hit = slab.contact(0, 4, -98.62, config.BALL_RADIUS);
   expect(hit).not.toBeNull();
-  expect(hit!.dist).toBeCloseTo(1.38, 6);
-  expect(hit!.nz).toBeCloseTo(1, 6);
+  expect(hit?.dist).toBeCloseTo(1.38, 6);
+  expect(hit?.nz).toBeCloseTo(1, 6);
   expect(
     slab.rayDistance(new Vector3(0, 4, -90), new Vector3(0, 0, -1), 20),
   ).toBeCloseTo(10, 6);

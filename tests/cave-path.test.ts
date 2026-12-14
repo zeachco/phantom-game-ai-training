@@ -292,8 +292,8 @@ test('seed 5 checkpoint slabs have valid triangles and detect contacts across th
           wall.centerS,
         );
         expect(hit).not.toBeNull();
-        expect(Number.isFinite(hit!.dist)).toBe(true);
-        expect(hit!.dist).toBeLessThan(config.BALL_RADIUS);
+        expect(Number.isFinite(hit?.dist)).toBe(true);
+        expect(hit?.dist).toBeLessThan(config.BALL_RADIUS);
       }
     }
   }
@@ -398,7 +398,7 @@ test('landing uses the exact rendered obstacle deck', () => {
   wall!.angle = Math.PI;
   wall!.angleWidth = 0.32;
   terrain.update(0, config.CAVE_SEGMENT_LENGTH * 12);
-  const middleS = wall!.centerS + wall!.halfLen;
+  const middleS = wall?.centerS + wall?.halfLen;
   const spawn = terrain.groundSpawn(middleS);
   const obstacles = scene.children.filter(
     (o): o is Mesh =>
@@ -430,7 +430,7 @@ test('a ball cannot stay inside a wall slab', () => {
   wall!.angle = Math.PI;
   wall!.angleWidth = 0.32;
   // spawn well inside the slab's footprint and let one frame resolve it
-  const insideFront = wall!.centerS + wall!.halfLen * 0.5;
+  const insideFront = wall?.centerS + wall?.halfLen * 0.5;
   const ball = new Ball(terrain.groundSpawn(insideFront));
   ball.update(terrain);
 
@@ -448,11 +448,11 @@ test('a ball whose skin overlaps a wall face is pushed back out', () => {
 
   wall!.angle = Math.PI;
   wall!.angleWidth = 0.32;
-  const ball = new Ball(terrain.groundSpawn(wall!.centerS - 0.5));
+  const ball = new Ball(terrain.groundSpawn(wall?.centerS - 0.5));
   ball.controls.moveY = 1;
   ball.update(terrain);
   expect(
-    terrain.wallAt(ball.s, ball.a, ball)!.frontFace!.dist,
+    terrain.wallAt(ball.s, ball.a, ball)?.frontFace?.dist,
   ).toBeGreaterThanOrEqual(ball.radius);
   expect(terrain.wallSurfaceAt(ball.s, ball.a)).toBeNull();
 });
@@ -617,13 +617,13 @@ test('seeded slabs cover the floor, banks and ceiling, including the angular sea
     { length: 36 },
     (_, i) => terrain.featureCell(i + 8).wall,
   ).filter((w) => w !== null);
-  expect(walls.some((w) => Math.abs(w!.angle - Math.PI) < 0.4)).toBe(true);
-  expect(walls.some((w) => Math.abs(w!.angle - Math.PI / 2) < 0.6)).toBe(true);
+  expect(walls.some((w) => Math.abs(w?.angle - Math.PI) < 0.4)).toBe(true);
+  expect(walls.some((w) => Math.abs(w?.angle - Math.PI / 2) < 0.6)).toBe(true);
   expect(
-    walls.some((w) => w!.angle < 0.6 || w!.angle > Math.PI * 2 - 0.6),
+    walls.some((w) => w?.angle < 0.6 || w?.angle > Math.PI * 2 - 0.6),
   ).toBe(true);
   expect(
-    new Set(walls.map((w) => Math.round(w!.angleWidth * 100))).size,
+    new Set(walls.map((w) => Math.round(w?.angleWidth * 100))).size,
   ).toBeGreaterThan(4);
 });
 
@@ -679,7 +679,7 @@ test('wall and ceiling decks protrude beyond the actual rendered rock', () => {
           arcs[row],
         );
         expect(hit).not.toBeNull();
-        expect(hit!.dist).toBeLessThan(config.BALL_RADIUS);
+        expect(hit?.dist).toBeLessThan(config.BALL_RADIUS);
       }
     }
   }

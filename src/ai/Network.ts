@@ -18,7 +18,7 @@ export const TEACHING_RATE = 0.05;
  * signal, see NeuralNetwork.train.
  */
 export function clampOutput(value: number): number {
-  return value < -1 ? -1 : value > 1 ? 1 : value;
+  return value < -1 ? -1 : Math.min(value, 1);
 }
 
 /** the applied range of one control, `[min, max]` */
@@ -58,7 +58,7 @@ export function clampToRange(
   value: number,
   range: OutputRange = UNIT_RANGE,
 ): number {
-  return value < range[0] ? range[0] : value > range[1] ? range[1] : value;
+  return value < range[0] ? range[0] : Math.min(value, range[1]);
 }
 /** a whole distillation run decays over this many frames */
 export const TEACHING_FRAMES = 10_000;

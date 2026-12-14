@@ -221,7 +221,7 @@ describe('groupActions Delete remote handler', () => {
       const root = panel.el as unknown as FakeElement;
       const deleteBtn = findBtn(root, 'Delete remote');
       expect(deleteBtn).toBeDefined();
-      expect(deleteBtn!.classList.contains('group-panel-btn-danger')).toBe(
+      expect(deleteBtn?.classList.contains('group-panel-btn-danger')).toBe(
         true,
       );
     } finally {
@@ -294,7 +294,7 @@ describe('groupActions Delete remote handler', () => {
       expect(deleteBtn).toBeDefined();
 
       // Trigger click
-      const clickHandler = deleteBtn!.listeners['click']?.[0];
+      const clickHandler = deleteBtn?.listeners.click?.[0];
       expect(clickHandler).toBeDefined();
       await clickHandler();
 
@@ -367,7 +367,7 @@ describe('groupActions Delete remote handler', () => {
         panel.el as unknown as FakeElement,
         'Delete remote',
       );
-      const clickHandler = deleteBtn!.listeners['click']?.[0];
+      const clickHandler = deleteBtn?.listeners.click?.[0];
       await clickHandler();
 
       expect(discarded).toEqual([
@@ -430,7 +430,7 @@ describe('groupActions Delete remote handler', () => {
         panel.el as unknown as FakeElement,
         'Delete remote',
       );
-      const clickHandler = deleteBtn!.listeners['click']?.[0];
+      const clickHandler = deleteBtn?.listeners.click?.[0];
       await clickHandler();
 
       expect(discarded).toEqual([]);
@@ -496,7 +496,7 @@ describe('groupActions Delete remote handler', () => {
         panel.el as unknown as FakeElement,
         'Delete remote',
       );
-      const clickHandler = deleteBtn!.listeners['click']?.[0];
+      const clickHandler = deleteBtn?.listeners.click?.[0];
       await clickHandler();
 
       expect(env.getLastConfirm()).toBe(
@@ -565,7 +565,7 @@ describe('groupActions Delete remote handler', () => {
         panel.el as unknown as FakeElement,
         'Delete remote',
       );
-      const clickHandler = deleteBtn!.listeners['click']?.[0];
+      const clickHandler = deleteBtn?.listeners.click?.[0];
       await clickHandler();
 
       expect(env.getLastConfirm()).toBe(
@@ -631,7 +631,7 @@ describe('groupActions Delete remote handler', () => {
         panel.el as unknown as FakeElement,
         'Delete remote',
       );
-      const clickHandler = deleteBtn!.listeners['click']?.[0];
+      const clickHandler = deleteBtn?.listeners.click?.[0];
       await clickHandler();
 
       expect(resets).toBe(1);
@@ -690,7 +690,7 @@ describe('groupActions Delete remote handler', () => {
         panel.el as unknown as FakeElement,
         'Delete remote',
       );
-      const clickHandler = deleteBtn!.listeners['click']?.[0];
+      const clickHandler = deleteBtn?.listeners.click?.[0];
       await clickHandler();
 
       expect(resets).toBe(0);
@@ -794,7 +794,7 @@ describe('groupActions Delete local handler', () => {
         'Delete local',
       );
       expect(localBtn).toBeDefined();
-      await localBtn!.listeners['click']?.[0]();
+      await localBtn?.listeners.click?.[0]();
 
       expect(env.getLastConfirm()).toBe(
         'Delete the local save of brain 4 and reload the stored model from the server?',
@@ -808,14 +808,14 @@ describe('groupActions Delete local handler', () => {
       // only that group is fetched, and its model is imported
       expect(state.fetchCalls).toHaveLength(1);
       expect(state.fetchCalls[0]).toContain('group=circuit_4');
-      expect(state.imported['circuit_4']).toBeDefined();
+      expect(state.imported.circuit_4).toBeDefined();
       // the server snapshot records the stored score
       expect(JSON.parse(env.store.get('phantom_base_circuit') ?? '{}')).toEqual(
         { circuit_4: 1234 },
       );
       // and the race re-initializes to pick the imported brain up
       expect(state.reinitCount).toBe(1);
-      expect(localBtn!.disabled).toBe(false);
+      expect(localBtn?.disabled).toBe(false);
     } finally {
       env.restore();
     }
@@ -831,7 +831,7 @@ describe('groupActions Delete local handler', () => {
         panel.el as unknown as FakeElement,
         'Delete local',
       );
-      await localBtn!.listeners['click']?.[0]();
+      await localBtn?.listeners.click?.[0]();
 
       expect(state.discarded).toEqual([]);
       expect(Object.keys(state.imported)).toEqual([]);
@@ -854,7 +854,7 @@ describe('groupActions Delete local handler', () => {
         panel.el as unknown as FakeElement,
         'Delete local',
       );
-      await localBtn!.listeners['click']?.[0]();
+      await localBtn?.listeners.click?.[0]();
 
       expect(state.discarded).toEqual([
         { layers: 4, kind: undefined },
@@ -876,7 +876,7 @@ describe('groupActions Delete local handler', () => {
         panel.el as unknown as FakeElement,
         'Delete local',
       );
-      await localBtn!.listeners['click']?.[0]();
+      await localBtn?.listeners.click?.[0]();
 
       expect(env.getLastConfirm()).toBe(
         'Delete the local save of the mixed brain and reload the stored model from the server?',
@@ -898,7 +898,7 @@ describe('groupActions Delete local handler', () => {
         panel.el as unknown as FakeElement,
         'Delete local',
       );
-      await localBtn!.listeners['click']?.[0]();
+      await localBtn?.listeners.click?.[0]();
 
       expect(env.getLastConfirm()).toBe(
         'Delete all the local circuit saves and reload the stored models from the server?',

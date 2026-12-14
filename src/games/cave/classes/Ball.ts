@@ -568,7 +568,7 @@ export class Ball {
     if (cell !== this.insideGate) {
       // forward crossings report the new cell, backward ones the old one:
       // the gate ring crossed is always the higher of the two cells
-      const crossed = cell > prevCell ? cell : prevCell;
+      const crossed = Math.max(cell, prevCell);
       if (crossed === this.nextGate && this.nextGate < n) {
         this.brain.score += config.GATE_SCORE;
         const isFinish = this.nextGate === n - 1;

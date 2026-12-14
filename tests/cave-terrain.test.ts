@@ -215,8 +215,8 @@ test('a ball that follows the track line rolls the opening without getting stuck
   // terrain launch (or boost) clears it
   const held =
     terrain.wallAt(ball.s, ball.a) !== null &&
-    terrain.wallAt(ball.s, ball.a)!.front > ball.s &&
-    terrain.wallAt(ball.s, ball.a)!.front - ball.s < 30;
+    terrain.wallAt(ball.s, ball.a)?.front > ball.s &&
+    terrain.wallAt(ball.s, ball.a)?.front - ball.s < 30;
   if (!held) expect(ball.speed).toBeGreaterThan(1);
 });
 

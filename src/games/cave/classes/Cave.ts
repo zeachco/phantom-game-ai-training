@@ -1108,7 +1108,7 @@ export class Cave {
       this.#featureRadiusDelta(s, a) -
       road * config.CAVE_ROAD_RISE * this.#terrainProgress(s) -
       this.#bankRise(a) * this.#terrainProgress(s);
-    return r < config.CAVE_MIN_RADIUS ? config.CAVE_MIN_RADIUS : r;
+    return Math.max(r, config.CAVE_MIN_RADIUS);
   }
 
   /** Floor profiles share the mesh grid, so a wheel never meets a hidden

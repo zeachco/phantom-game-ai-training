@@ -192,7 +192,7 @@ describe('climb player physics', () => {
     ai.brain!.process = () => [0, 0, 0];
     tick(ai, config.HEIGHT_BUDGET_FRAMES + 10);
     expect(ai.damaged).toBe(true);
-    expect(ai.brain!.score).toBe(-config.STALL_PENALTY);
+    expect(ai.brain?.score).toBe(-config.STALL_PENALTY);
 
     const human = groundPlayer();
     tick(human, config.HEIGHT_BUDGET_FRAMES + 10);
@@ -208,13 +208,13 @@ describe('climb player physics', () => {
     ai.brain!.process = () => [0, 0, 0];
     ai.y = 51;
     ai.update(0);
-    expect(ai.brain!.score).toBe(1);
+    expect(ai.brain?.score).toBe(1);
     ai.y = 101;
     ai.update(1);
-    expect(ai.brain!.score).toBe(2);
+    expect(ai.brain?.score).toBe(2);
     ai.y = 80;
     ai.update(2);
-    expect(ai.brain!.score).toBe(2); // a lower height never un-banks floors
+    expect(ai.brain?.score).toBe(2); // a lower height never un-banks floors
   });
 
   test('the brain sees the full input vector and writes the three drive outputs', () => {
@@ -222,7 +222,7 @@ describe('climb player physics', () => {
     expect(inputCount).toBe(CLIMB_INPUT_COUNT);
     expect(outputCount).toBe(3);
     const ai = new Player(320, 0, ControlType.AI, towerWith(), 't', '', 1);
-    expect(ai.sensor!.inputCount).toBe(CLIMB_INPUT_COUNT);
+    expect(ai.sensor?.inputCount).toBe(CLIMB_INPUT_COUNT);
     const seen: number[][] = [];
     ai.brain!.process = (inputs: number[]) => {
       seen.push(inputs);
