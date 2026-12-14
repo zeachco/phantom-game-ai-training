@@ -12,6 +12,7 @@ import { contrastText } from './colors';
 import {
   bindSidePanelToggle,
   createCollapsibleSection,
+  ctx2d,
   resizeCanvas,
 } from './dom';
 import { bindFollowKeys } from './followKeys';
@@ -157,7 +158,7 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
   canvas.style.position = 'absolute';
   canvas.style.left = '0';
   canvas.style.top = '0';
-  const ctx = canvas.getContext('2d')!;
+  const ctx = ctx2d(canvas);
   netWrap.append(canvas);
 
   const panelContent = document.createElement('div');

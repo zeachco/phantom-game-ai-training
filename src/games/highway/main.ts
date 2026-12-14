@@ -20,6 +20,7 @@ import {
   createFrameMeter,
   createLegend,
   createUpdateLimiter,
+  ctx2d,
   resizeCanvas,
 } from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
@@ -106,7 +107,7 @@ export default async (state: typeof defaultState) => {
   carCanvas.style.display = 'block';
   carCanvas.style.marginInline = 'auto';
   stage.appendChild(carCanvas);
-  const carCtx = carCanvas.getContext('2d');
+  const carCtx = ctx2d(carCanvas);
 
   carCanvas.width = 200;
 

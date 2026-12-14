@@ -42,7 +42,9 @@ export class Car {
   public useAI: boolean;
   public bornAt: number;
   public sensor?: Sensor;
-  public brain: NeuralNetwork;
+  // why: DUMMY cars get no brain, but every unguarded reader runs only for
+  // AI cars, which the constructor always wires
+  public brain!: NeuralNetwork;
   /** the teacher brain driving this car while its own brain distills, null
    *  for free training; set by the game loop every frame */
   public teacher: NeuralNetwork | null = null;

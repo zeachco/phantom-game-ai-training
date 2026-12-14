@@ -5,7 +5,7 @@ import { PORT, VERIFY_TOLERANCE } from './config.ts';
 // package, so the thrown driver error does not match the imported classes.
 // Driver errors all carry a Mongo* name (MongoParseError, MongoServerError,
 // MongoServerSelectionError, ...).
-function isMongoError(err: unknown): boolean {
+function isMongoError(err: unknown): err is Error {
   return (
     err instanceof Error &&
     typeof err.name === 'string' &&

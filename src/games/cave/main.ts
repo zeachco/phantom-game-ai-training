@@ -616,7 +616,7 @@ export default async (state: CaveState) => {
         null,
       );
 
-      cockpit.gauge.set(
+      cockpit.gauge?.set(
         followed.sectionFramesRemaining / config.SECTION_BUDGET_FRAMES,
         followed.sectionFramesRemaining,
       );

@@ -21,6 +21,7 @@ import {
   createFrameMeter,
   createLegend,
   createUpdateLimiter,
+  ctx2d,
   resizeCanvas,
 } from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
@@ -70,7 +71,7 @@ export default async (state: typeof defaultState) => {
   const carCanvas = createCanvas();
   stage.appendChild(carCanvas);
 
-  const carCtx = carCanvas.getContext('2d');
+  const carCtx = ctx2d(carCanvas);
 
   /** 0 follows the best score overall, 1-9 the best car of that brain layer */
   let follow: number | 'mixed' = 0;
@@ -513,7 +514,7 @@ export default async (state: typeof defaultState) => {
             camTarget.totalRaceFrames + camTarget.framesSinceLapStart
           }f`;
           updateFocusedTiming(camTarget);
-          cockpit.gauge.set(
+          cockpit.gauge?.set(
             camTarget.checkpointFramesRemaining /
               config.CHECKPOINT_BUDGET_FRAMES,
             camTarget.checkpointFramesRemaining,

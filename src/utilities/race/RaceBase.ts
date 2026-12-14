@@ -192,7 +192,8 @@ export abstract class RaceBase<
   protected teacherBrain(target: number | 'mixed'): NeuralNetwork | null {
     const key = target === 'mixed' ? 'mixed' : String(target);
     const group = this.groups.find((candidate) => candidate.key === key);
-    const champion = group?.best?.brain ?? null;
+    if (!group) return null;
+    const champion = group.best?.brain ?? null;
     if (!champion) return null;
     if (typeof (champion as NeuralNetwork).process === 'function')
       return champion as NeuralNetwork;
@@ -303,6 +304,8 @@ export abstract class RaceBase<
     // a teacher-driven run is disqualified: it would only save the teacher's
     // behavior under the student's name
     if (group.distillRun) return;
+    // brainless entities (the human player) have no brain to promote
+    if (!entity.brain) return;
     // why: deep-clone on purpose — the entity keeps mutating its own brain mid-race
     // (climb's live promotion saves between steps), and the saved champion is the
     // save + next-generation parent, so it must not follow later mutations.

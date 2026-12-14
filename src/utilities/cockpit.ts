@@ -7,6 +7,7 @@
  * cockpit.readout (speedo last), places cockpit.stats where its layout wants,
  * draws the gamepad on cockpit.ctx, and drives visibility with cockpit.show.
  */
+import { ctx2d } from './dom';
 import { GAMEPAD_CANVAS_SIZE } from './driveIndicators';
 import { NEUTRAL_COLOR } from './sidePanel';
 
@@ -75,7 +76,7 @@ export function createCockpit(options: CockpitOptions = {}): Cockpit {
   controlCanvas.className = 'control-axis';
   controlCanvas.width = GAMEPAD_CANVAS_SIZE;
   controlCanvas.height = GAMEPAD_CANVAS_SIZE;
-  const ctx = controlCanvas.getContext('2d')!;
+  const ctx = ctx2d(controlCanvas);
   controlIndicators.append(controlCanvas);
 
   let gaugeEl: HTMLElement | undefined;

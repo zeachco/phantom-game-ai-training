@@ -11,6 +11,7 @@ import {
   createCanvas,
   createFrameMeter,
   createUpdateLimiter,
+  ctx2d,
   isEditableTarget,
   resizeCanvas,
 } from '../../utilities/dom';
@@ -48,7 +49,7 @@ export default async (state: typeof defaultState) => {
   const gameCanvas = createCanvas();
   stage.appendChild(gameCanvas);
 
-  const gameCtx = gameCanvas.getContext('2d');
+  const gameCtx = ctx2d(gameCanvas);
 
   /** 0 follows the best score overall, 1-9 the best climber of that brain
    *  layer, 'mixed' the mix */
@@ -417,7 +418,7 @@ export default async (state: typeof defaultState) => {
           0,
           config.HEIGHT_BUDGET_FRAMES - followed.stallFrames,
         );
-        cockpit.gauge.set(budget / config.HEIGHT_BUDGET_FRAMES, budget);
+        cockpit.gauge?.set(budget / config.HEIGHT_BUDGET_FRAMES, budget);
       }
 
       const followedBrain = followed?.brain;

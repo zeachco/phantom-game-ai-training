@@ -2,10 +2,11 @@ import { config } from './Config';
 
 export class DeathRay {
   private speed = 0;
-  private gradient;
+  /** built on the first draw, then reused */
+  private gradient: CanvasGradient | undefined;
   public y = 150;
 
-  #createGradient(ctx) {
+  #createGradient(ctx: CanvasRenderingContext2D) {
     this.gradient = ctx.createLinearGradient(0, 1, 0, 100);
     this.gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
     this.gradient.addColorStop(0.1, 'rgba(255, 0, 0, 1)');

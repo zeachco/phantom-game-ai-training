@@ -7,6 +7,18 @@ export function createCanvas() {
 }
 
 /**
+ * The 2d context of a canvas. getContext only returns null when the context
+ * type is unsupported or already taken by another type, which cannot happen
+ * for a canvas this code just created; throwing here beats a null deref
+ * deep inside a render loop.
+ */
+export function ctx2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas 2d context unavailable');
+  return ctx;
+}
+
+/**
  * The stage overlays the rendered game canvas. The canvas and every HTML HUD
  * element live inside it, so they track the canvas edges instead of the
  * viewport: an open side panel or a letterboxed window no longer leaves HUDs

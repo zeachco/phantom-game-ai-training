@@ -48,8 +48,9 @@ export class Circuit {
   public segments: Segment[] = [];
   public checkpoints: Checkpoint[] = [];
   public length = 0;
-  /** the road is static, its paths are built once and stroked every frame */
-  public roadPath: Path2D;
+  /** the road is static, its paths are built once and stroked every frame;
+   *  the empty path stands in until the build runs */
+  public roadPath = new Path2D();
   public lanePaths: Path2D[] = [];
   public edgePaths: Path2D[] = [];
   /** obstacles placed along the circuit, seeded with the same random stream */

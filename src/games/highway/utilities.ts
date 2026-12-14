@@ -48,7 +48,8 @@ const modelColor = (model: ModelsByLayerCount[number]) =>
 /** A saved model's ghost row: its name (mixed drops the layer count), the
  *  rounded score, and a +diff when the save beat the previous one. */
 function ghostRow(model: ModelsByLayerCount[number]): ScoreBoardRow {
-  const symb = model.diff > 0 ? `+${model.diff.toFixed(2)}` : '';
+  const diff = model.diff ?? 0;
+  const symb = diff > 0 ? `+${diff.toFixed(2)}` : '';
   const emoji = isMixed(model) ? '🧭' : '👻';
   const name = isMixed(model)
     ? `${model.version}-${model.mutationIndex}`

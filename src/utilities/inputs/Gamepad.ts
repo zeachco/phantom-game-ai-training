@@ -80,32 +80,40 @@ export class GamePad {
     );
   }
 
-  private register(ev: KeyboardEvent | MouseEvent, once = false) {
+  // the listeners take the plain Event the DOM delivers and narrow it with
+  // instanceof: a handler typed for one event kind is not assignable to the
+  // addEventListener slot under strictFunctionTypes
+  private register(ev: Event, once = false) {
     if (ev instanceof KeyboardEvent) {
       if (this.isBrowserKey(ev)) return;
       const key = ev.code;
       // only the keys the game reads are captured, the rest pass through
       if (this.bound.has(key)) ev.preventDefault();
       this.set(key, 1, once);
-    } else {
+    } else if (ev instanceof MouseEvent) {
       this.set(`Mouse${ev.button}`, 1, once);
     }
   }
-  private unregister(ev: KeyboardEvent | MouseEvent) {
+  private unregister(ev: Event) {
     // always cleared, even for browser keys, so nothing ever gets stuck
-    const key = ev instanceof MouseEvent ? `Mouse${ev.button}` : ev.code;
+    let key: string;
+    if (ev instanceof MouseEvent) key = `Mouse${ev.button}`;
+    else if (ev instanceof KeyboardEvent) key = ev.code;
+    else return;
     this.set(key, 0);
   }
-  private onkey(ev: KeyboardEvent | MouseEvent) {
+  private onkey(ev: Event) {
     this.register(ev, true);
   }
-  private handleMouveMovement(ev: MouseEvent) {
+  private handleMouveMovement(ev: Event) {
+    if (!(ev instanceof MouseEvent)) return;
     this.set('MouseOX', this.get('MouseX'));
     this.set('MouseOY', this.get('MouseY'));
     this.set('MouseX', ev.offsetX);
     this.set('MouseY', ev.offsetY);
   }
-  private cancel(ev: MouseEvent) {
+  // preventDefault exists on the base Event, so contextmenu needs no narrowing
+  private cancel(ev: Event) {
     ev.preventDefault();
   }
 }

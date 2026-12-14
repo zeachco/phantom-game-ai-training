@@ -651,7 +651,11 @@ function consider(game: string, group: string, item: Pending): void {
   // serverBest === undefined here means either "never queried" or "queried
   // and the server has nothing for this group yet": both are legitimate
   // first-submit states, so the model goes up.
-  if (unloading && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+  if (
+    unloading &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.sendBeacon === 'function'
+  ) {
     submitViaBeacon(item);
     return;
   }

@@ -92,7 +92,11 @@ export class NeuralNetwork {
   /** storage namespace, brains of different kinds never mutate into each other */
   public kind: string = DEFAULT_KIND;
 
-  constructor(inputNb, outputNb, intermediateLayers = Math.ceil(inputNb / 4)) {
+  constructor(
+    inputNb: number,
+    outputNb: number,
+    intermediateLayers = Math.ceil(inputNb / 4),
+  ) {
     if (inputNb < outputNb) {
       throw new Error('requires more inputs than outputs');
     }
