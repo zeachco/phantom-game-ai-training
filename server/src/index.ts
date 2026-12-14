@@ -474,11 +474,15 @@ async function handle(req: Request): Promise<Response> {
 
   const verifyMatch = path.match(/^\/api\/scores\/([^/]+)\/verify$/);
   if (method === 'POST' && verifyMatch) {
-    const doc = await handleVerify(
-      req,
-      decodeURIComponent(verifyMatch[1]),
-      body,
-    );
+    let scoreId: string;
+    try {
+      scoreId = decodeURIComponent(verifyMatch[1]);
+    } catch {
+      // malformed percent-encoding (e.g. "%zz") is a bad request, not a
+      // server fault: answer 400 instead of letting URIError become a 500
+      throw badRequest('malformed score id encoding');
+    }
+    const doc = await handleVerify(req, scoreId, body);
     return json(doc, 201);
   }
 
