@@ -11,6 +11,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The deploy step pushes to the gh-pages branch.
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -21,8 +24,12 @@ jobs:
       - run: bun run lint
       - run: bun test
       - run: bun run ci
+      # Only a push to main publishes the site. A pull_request build must not
+      # touch gh-pages: the in-repo PR would otherwise overwrite the live site
+      # with unreviewed code.
       - name: Deploy
-        uses: peaceiris/actions-gh-pages@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
