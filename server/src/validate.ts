@@ -65,6 +65,20 @@ export function isSavedModel(value: unknown): boolean {
     }
   }
 
+  // Scalar metadata must be finite numbers when present. These fields reach
+  // the browser HUD (brain id, stats block), where a string would be rendered
+  // as markup instead of computed, so a non-number here is rejected at the door.
+  for (const field of [
+    'version',
+    'score',
+    'mutationIndex',
+    'mutationFactor',
+    'diff',
+  ] as const) {
+    const fieldValue = model[field];
+    if (fieldValue !== undefined && !isFiniteNumber(fieldValue)) return false;
+  }
+
   const kind = model.kind === undefined ? 'neural' : model.kind;
   if (kind !== 'neural' && kind !== 'mixed') return false;
   if (kind === 'mixed') {

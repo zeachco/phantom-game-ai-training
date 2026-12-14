@@ -63,6 +63,31 @@ test('isSavedModel still tolerates numeric expertIds', () => {
   expect(isSavedModel(model)).toBe(true);
 });
 
+test('isSavedModel rejects non-finite scalar metadata', () => {
+  // version, score, mutationIndex, mutationFactor and diff reach the browser
+  // HUD, so a string or other non-number must be rejected at the API door.
+  const fields = [
+    'version',
+    'score',
+    'mutationIndex',
+    'mutationFactor',
+    'diff',
+  ] as const;
+  for (const field of fields) {
+    for (const bad of ['10', null, {}, true, NaN, Infinity]) {
+      const model = { ...brain(), [field]: bad } as unknown;
+      expect(isSavedModel(model)).toBe(false);
+    }
+  }
+  // Finite numbers in any of the fields are still accepted.
+  const numeric = {
+    ...brain(),
+    mutationIndex: 0.5,
+    diff: -1.25,
+  } as unknown;
+  expect(isSavedModel(numeric)).toBe(true);
+});
+
 test('isSavedModel rejects broken shapes', () => {
   expect(isSavedModel(null)).toBe(false);
   expect(isSavedModel('nope')).toBe(false);
