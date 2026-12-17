@@ -12,7 +12,14 @@ function makeStorage(maxModels = Infinity) {
         return (key: string) => store.get(key) ?? null;
       if (property === 'setItem')
         return (key: string, value: string) => {
-          if (JSON.parse(value).length > maxModels)
+          // the quota only guards model lists; scalar records pass through
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(value);
+          } catch {
+            parsed = null;
+          }
+          if (Array.isArray(parsed) && parsed.length > maxModels)
             throw new DOMException('quota exceeded', 'QuotaExceededError');
           store.set(key, value);
         };
