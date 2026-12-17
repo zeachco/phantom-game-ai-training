@@ -71,7 +71,6 @@ function stubIo() {
       saveBestModels: () => {},
       saveModelList: () => {},
       loadAllModelLayers: () => [] as ModelsByLayerCount,
-      discardModels: () => {},
       discardGameModels: () => {},
       discardModel: () => {},
       importModels: () => [] as string[],

@@ -35,7 +35,7 @@ import { brainId, type defaultState, scoreBoardRows } from './utilities';
 const neuralVisualizer = new Visualizer(config);
 
 const io = fileUtilities('climb', makeSubmitChecker('climb'));
-if (config.CLEAR_STORAGE) io.discardModels();
+if (config.CLEAR_STORAGE) io.discardGameModels();
 io.compactSaves();
 
 /** world height visible on screen at the reference scale */

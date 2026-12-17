@@ -177,7 +177,6 @@ export function fileUtilities(
     saveModelList,
     loadAllModelLayers,
     compactSaves,
-    discardModels,
     discardModel,
     discardGameModels,
     exportModels,
@@ -356,16 +355,15 @@ export function fileUtilities(
     return load;
   }
 
-  function discardModels() {
-    localStorage.clear();
-  }
-
   /** drops the saved weights of one brain, by layer depth and kind */
   function discardModel(layers: number, kind: string = DEFAULT_KIND) {
     localStorage.removeItem(name(layers, kind));
   }
 
-  /** drops every saved brain of this game, other games keep their saves */
+  /** drops every saved brain and score record of this game, other games keep
+   *  their saves; the ?clear debug flag and the "delete all local" flow both
+   *  wipe through here, so the shared client id and the other games' server
+   *  sync snapshots always survive */
   function discardGameModels() {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(`${game}_`)) localStorage.removeItem(key);

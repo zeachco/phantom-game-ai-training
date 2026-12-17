@@ -53,7 +53,7 @@ const io = fileUtilities(
   'circuit',
   makeSubmitChecker('circuit', { globalScore: globalRecordForGroup }),
 );
-if (config.CLEAR_STORAGE) io.discardModels();
+if (config.CLEAR_STORAGE) io.discardGameModels();
 io.compactSaves();
 
 /** Base models: the best community submissions from the server. */

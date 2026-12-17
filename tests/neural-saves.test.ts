@@ -81,6 +81,30 @@ test('neural saves keep the newest model when the full hall of fame exceeds quot
   });
 });
 
+test('the game-scoped wipe keeps other games, the client id and the sync snapshots', () => {
+  const { store, storage } = makeStorage();
+  withStorage(storage as Storage, () => {
+    const brain = new NeuralNetwork(6, 3, 2);
+    fileUtilities('cave').saveModelList(2, [brain]);
+    fileUtilities('highway').saveModelList(2, [brain]);
+    storage.setItem('cave_trainFrom_1', '2');
+    storage.setItem('phantom_client_id', 'client-uuid');
+    storage.setItem('phantom_base_cave', '{"cave_2":1}');
+    storage.setItem('phantom_submitted_cave', '[]');
+
+    fileUtilities('cave').discardGameModels();
+
+    // this game's saves and train-from picks are gone
+    expect(store.has('cave_2')).toBe(false);
+    expect(store.has('cave_trainFrom_1')).toBe(false);
+    // other games, the shared client id and every server-sync snapshot survive
+    expect(store.has('highway_2')).toBe(true);
+    expect(store.has('phantom_client_id')).toBe(true);
+    expect(store.has('phantom_base_cave')).toBe(true);
+    expect(store.has('phantom_submitted_cave')).toBe(true);
+  });
+});
+
 test('compactSaves rewrites old model payloads without touching score records', () => {
   const { store, storage } = makeStorage();
   withStorage(storage as Storage, () => {

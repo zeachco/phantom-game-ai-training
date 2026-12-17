@@ -50,7 +50,8 @@ class Config {
   public CAR_MAX_SPEED = 5;
   /** per-car lifetime cap in ms: a car that neither moves nor crashes is killed at this age so it can never keep an experiment alive forever */
   public CAR_LIFETIME_CAP = 120000;
-  public CLEAR_STORAGE = /clear/.test(window.location.href);
+  public CLEAR_STORAGE =
+    typeof window !== 'undefined' && /clear/.test(window.location.href);
 
   // road
   // lane/y/speed/name

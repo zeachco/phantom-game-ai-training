@@ -80,7 +80,6 @@ function stubIo() {
         saved[String(layer)] = models;
       },
       loadAllModelLayers: () => [] as ModelsByLayerCount,
-      discardModels: () => {},
       discardGameModels: () => {},
       discardModel: () => {},
       importModels: () => [] as string[],

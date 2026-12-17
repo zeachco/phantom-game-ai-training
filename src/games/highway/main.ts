@@ -52,7 +52,7 @@ const neuralVisualizer = new Visualizer(config);
 
 const checkHighwayModel = makeSubmitChecker('highway');
 const io = fileUtilities('highway', checkHighwayModel);
-if (config.CLEAR_STORAGE) io.discardModels();
+if (config.CLEAR_STORAGE) io.discardGameModels();
 io.compactSaves();
 
 /**

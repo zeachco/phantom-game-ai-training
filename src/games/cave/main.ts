@@ -56,7 +56,7 @@ function screenScale(scale = DEFAULT_SCREEN_SCALE) {
 }
 
 const io = fileUtilities('cave', makeSubmitChecker('cave'));
-if (config.CLEAR_STORAGE) io.discardModels();
+if (config.CLEAR_STORAGE) io.discardGameModels();
 io.compactSaves();
 
 /**
