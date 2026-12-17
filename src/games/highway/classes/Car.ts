@@ -1,4 +1,4 @@
-import { DistillDriver, type Distiller } from '../../../ai/distill';
+import { DistillState } from '../../../ai/distill';
 import {
   clampToRange,
   NeuralNetwork,
@@ -45,27 +45,8 @@ export class Car {
   // why: DUMMY cars get no brain, but every unguarded reader runs only for
   // AI cars, which the constructor always wires
   public brain!: NeuralNetwork;
-  /** the teacher brain driving this car while its own brain distills, null
-   *  for free training; set by the game loop every frame */
-  public teacher: NeuralNetwork | null = null;
-  /** the car belongs to a teacher-driven training run, even when the teacher
-   *  is missing (no champion to copy yet) */
-  public distillRun = false;
-  /** the distillation state: teacher-swap reset, decayed step, probes, and
-   *  the live error; null for a car without a brain */
-  #driver: DistillDriver | null = null;
-  /** frames this car has been distilling, the step decays over them */
-  public get teacherFrames(): number {
-    return this.#driver?.teacherFrames ?? 0;
-  }
-  /** the probe data of its training run, built on the first distilled frame */
-  public get distiller(): Distiller | null {
-    return this.#driver?.distiller ?? null;
-  }
-  /** per-output applied error of the last live sample, for the network view */
-  public get distillErrors(): number[] | null {
-    return this.#driver?.distillErrors ?? null;
-  }
+  /** the distillation state: teacher slot, run flag, driver, readouts */
+  public readonly distill = new DistillState();
   public controls: Controls;
   /** corners are reused every frame, only their coordinates move */
   public polygon: Vector[] = [
@@ -125,7 +106,7 @@ export class Car {
       this.brain = brainBuilder
         ? brainBuilder(inputCount, outputCount)
         : new NeuralNetwork(inputCount, outputCount, brainLayers);
-      this.#driver = new DistillDriver(this.brain, HIGHWAY_OUTPUT_RANGES);
+      this.distill.attach(this.brain, HIGHWAY_OUTPUT_RANGES);
     }
 
     this.img = new Image();
@@ -186,9 +167,7 @@ export class Car {
       // distillation: the teacher drives the car, the own brain
       // backpropagates toward the teacher's applied output on the same
       // inputs; without a teacher the student drives itself
-      const outputs = this.#driver
-        ? this.#driver.frame(this.teacher, this.distillRun, inputs)
-        : this.brain.process(inputs);
+      const outputs = this.distill.frame(inputs, this.brain);
 
       if (this.useAI) {
         const [forward, left, right, reverse] = outputs;

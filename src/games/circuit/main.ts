@@ -637,12 +637,14 @@ export default async (state: typeof defaultState) => {
         neuralVisualizer.renderNetwork(
           panel.network().ctx,
           followed,
-          camTarget?.teacher ?? null,
-          camTarget?.distillErrors ?? null,
+          camTarget?.distill.teacher ?? null,
+          camTarget?.distill.distillErrors ?? null,
         );
       }
       // the loss graph follows the student's distiller, null outside a run
-      panel.groupPanel.drawLossGraph(camTarget?.distiller?.lossHistory ?? null);
+      panel.groupPanel.drawLossGraph(
+        camTarget?.distill.distiller?.lossHistory ?? null,
+      );
       // The KeyS shortcut toggles the stats, now an inline DOM block in the cockpit.
       if (domUpdateDue) {
         const statsOn = neuralVisualizer.renderStats;

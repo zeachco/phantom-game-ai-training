@@ -430,11 +430,13 @@ export default async (state: typeof defaultState) => {
         neuralVisualizer.renderNetwork(
           panel.network().ctx,
           followedBrain,
-          followed?.teacher ?? null,
-          followed?.distillErrors ?? null,
+          followed?.distill.teacher ?? null,
+          followed?.distill.distillErrors ?? null,
         );
       // the loss graph follows the student's distiller, null outside a run
-      panel.groupPanel.drawLossGraph(followed?.distiller?.lossHistory ?? null);
+      panel.groupPanel.drawLossGraph(
+        followed?.distill.distiller?.lossHistory ?? null,
+      );
     },
     {
       maxFps: config.HUMAN_FPS_CAP,

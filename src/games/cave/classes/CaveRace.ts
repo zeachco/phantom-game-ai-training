@@ -357,8 +357,8 @@ export class CaveRace extends RaceBase<Ball, typeof defaultState, Group> {
       const alive = !ball.damaged;
       const racing = !ball.finished;
       const group = this.groupOf(ball);
-      ball.teacher = group?.teacher ?? null;
-      ball.distillRun = group?.distillRun ?? false;
+      ball.distill.teacher = group?.teacher ?? null;
+      ball.distill.distillRun = group?.distillRun ?? false;
       ball.update(this.cave);
       if (alive && ball.damaged) {
         const deadGroup = this.#onDeath(ball);

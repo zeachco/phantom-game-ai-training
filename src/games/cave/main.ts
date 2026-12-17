@@ -568,11 +568,13 @@ export default async (state: CaveState) => {
       neuralVisualizer.renderNetwork(
         panel.network().ctx,
         visualized.brain,
-        visualized.teacher,
-        visualized.distillErrors,
+        visualized.distill.teacher,
+        visualized.distill.distillErrors,
       );
     // the loss graph follows the student's distiller, null outside a run
-    panel.groupPanel.drawLossGraph(visualized?.distiller?.lossHistory ?? null);
+    panel.groupPanel.drawLossGraph(
+      visualized?.distill.distiller?.lossHistory ?? null,
+    );
     if (now - lastHud > 50) {
       lastHud = now;
       updateFollowButtons();

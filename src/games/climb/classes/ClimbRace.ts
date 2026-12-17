@@ -295,8 +295,8 @@ export class ClimbRace extends RaceBase<Player, typeof defaultState, Group> {
     for (const player of this.state.players) {
       const alive = !player.damaged;
       const group = this.groupOf(player);
-      player.teacher = group?.teacher ?? null;
-      player.distillRun = group?.distillRun ?? false;
+      player.distill.teacher = group?.teacher ?? null;
+      player.distill.distillRun = group?.distillRun ?? false;
       player.update(now);
       if (alive && player.damaged) {
         const deadGroup = this.#onDeath(player);

@@ -262,14 +262,14 @@ test('a distilling group is driven by the teacher while its own brains backpropa
     race.update(1000);
 
     // the teacher now drives the group-2 climber...
-    expect(student.teacher).toBe(teacher);
+    expect(student.distill.teacher).toBe(teacher);
     // ...and the student brain has taken a gradient step toward it
     expect(
       JSON.stringify(student.brain?.levels.map((level) => level.weights)),
     ).not.toBe(studentBefore);
 
     // the free group trains on its own brains, untouched
-    expect(free.teacher).toBeNull();
+    expect(free.distill.teacher).toBeNull();
     expect(
       JSON.stringify(free.brain?.levels.map((level) => level.weights)),
     ).toBe(freeBefore);
@@ -282,7 +282,7 @@ test('a distilling group is driven by the teacher while its own brains backpropa
     expect(freed.trainFrom).toBeNull();
     expect(freed.distillRun).toBe(false);
     expect(freed.pool.length).toBeGreaterThan(1);
-    expect(freed.pool[0].teacher).toBeNull();
+    expect(freed.pool[0].distill.teacher).toBeNull();
     expect(freed.pool[0].label).toBe(studentLabel('2:0', false));
     expect(race.teacherScore(2)).toBeNull();
   } finally {
@@ -318,10 +318,12 @@ test('a champion loaded from the saves (plain data) still drives as a teacher', 
     race.update(1000);
 
     // the raw save was hydrated into a real brain that can drive
-    expect(student.teacher).not.toBe(raw);
-    expect(student.teacher).toBeInstanceOf(NeuralNetwork);
+    expect(student.distill.teacher).not.toBe(raw);
+    expect(student.distill.teacher).toBeInstanceOf(NeuralNetwork);
     expect(
-      JSON.stringify(student.teacher?.levels.map((level) => level.weights)),
+      JSON.stringify(
+        student.distill.teacher?.levels.map((level) => level.weights),
+      ),
     ).toBe(JSON.stringify(source.levels.map((level) => level.weights)));
     // ...and the student brain took a gradient step toward it
     expect(
@@ -329,17 +331,17 @@ test('a champion loaded from the saves (plain data) still drives as a teacher', 
     ).not.toBe(studentBefore);
 
     // the same hydrated brain is reused on the next frames, not re-hydrated
-    const teacher = student.teacher;
+    const teacher = student.distill.teacher;
     race.update(2000);
     race.update(3000);
-    expect(student.teacher).toBe(teacher);
+    expect(student.distill.teacher).toBe(teacher);
 
     // replacing the champion invalidates the cache and re-hydrates
     const other = JSON.parse(JSON.stringify(source)) as never;
     other.score = 99;
     group1.best = { brain: other, score: 99 };
     race.update(4000);
-    expect(student.teacher).not.toBe(teacher);
+    expect(student.distill.teacher).not.toBe(teacher);
     expect(race.teacherScore(2)).toBe(99);
   } finally {
     env.restore();

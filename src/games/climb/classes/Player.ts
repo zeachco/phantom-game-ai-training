@@ -1,4 +1,4 @@
-import { DistillDriver, type Distiller } from '../../../ai/distill';
+import { DistillState } from '../../../ai/distill';
 import {
   clampToRange,
   NeuralNetwork,
@@ -67,27 +67,8 @@ export class Player {
   public controls: Controls;
   public sensor?: Sensor;
   public brain?: NeuralNetwork;
-  /** the teacher brain driving this climber while its own brain distills,
-   *  null for free training; set by the race every frame */
-  public teacher: NeuralNetwork | null = null;
-  /** the player belongs to a teacher-driven training run, even when the
-   *  teacher is missing (no champion to copy yet): its score stays frozen too */
-  public distillRun = false;
-  /** the distillation state: teacher-swap reset, decayed step, probes, and
-   *  the live error; null for a climber without a brain */
-  #driver: DistillDriver | null = null;
-  /** frames this climber has been distilling, the step decays over them */
-  public get teacherFrames(): number {
-    return this.#driver?.teacherFrames ?? 0;
-  }
-  /** the probe data of its training run, built on the first distilled frame */
-  public get distiller(): Distiller | null {
-    return this.#driver?.distiller ?? null;
-  }
-  /** per-output applied error of the last live sample, for the network view */
-  public get distillErrors(): number[] | null {
-    return this.#driver?.distillErrors ?? null;
-  }
+  /** the distillation state: teacher slot, run flag, driver, readouts */
+  public readonly distill = new DistillState();
 
   #prevFeet: number;
   #prevJumpHeld = false;
@@ -122,7 +103,7 @@ export class Player {
       this.brain = brainBuilder
         ? brainBuilder(inputCount, outputCount)
         : new NeuralNetwork(inputCount, outputCount, brainLayers);
-      this.#driver = new DistillDriver(this.brain, CLIMB_OUTPUT_RANGES);
+      this.distill.attach(this.brain, CLIMB_OUTPUT_RANGES);
     }
     this.bestHeight = y;
     this.#prevFeet = y;
@@ -132,8 +113,7 @@ export class Player {
   update(now: number): void {
     // a teacher-driven run is not the student's own output, so its score is
     // not updated: whatever the frame earns is written back before returning
-    const frozenScore =
-      this.#driver?.freezeScore(this.teacher, this.distillRun) ?? null;
+    const frozenScore = this.distill.frozenScore();
     if (this.damaged) {
       // Corpses ignore platforms and controls until they reach the ground.
       this.vy -= config.GRAVITY;
@@ -300,9 +280,7 @@ export class Player {
         // distillation: the teacher drives the climber, the own brain
         // backpropagates toward the teacher's applied output on the same
         // inputs; without a teacher the student drives itself
-        const outputs = this.#driver
-          ? this.#driver.frame(this.teacher, this.distillRun, readings)
-          : this.brain.process(readings);
+        const outputs = this.distill.frame(readings, this.brain);
         // the steering outputs apply in [0, 1], the range the training trains
         // toward
         this.controls.left = clampToRange(outputs[0], CLIMB_OUTPUT_RANGES[0]);

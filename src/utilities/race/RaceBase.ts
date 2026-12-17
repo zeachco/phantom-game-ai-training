@@ -1,4 +1,4 @@
-import { brainIoMatches } from '../../ai/distill';
+import { brainIoMatches, type DistillState } from '../../ai/distill';
 import { MIXED_KIND, MIXED_LEVELS, MixedNetwork } from '../../ai/Mixed';
 import { NeuralNetwork } from '../../ai/Network';
 import {
@@ -34,8 +34,8 @@ interface RaceEntity {
   brainLayers: number;
   damaged: boolean;
   deathTime: number;
-  /** frames a teacher has driven this entity on the current run */
-  teacherFrames: number;
+  /** the distillation state, read for the frames a teacher has driven */
+  distill: DistillState;
 }
 
 /** the shared part of a game state the base reads and writes */
@@ -264,7 +264,7 @@ export abstract class RaceBase<
     const brain = student?.brain;
     // if no teacher ever drove the run nothing was distilled: the student's
     // weights are untrained and must not replace the group's champion
-    if (!student || !brain || !student.teacherFrames) return;
+    if (!student || !brain || !student.distill.teacherFrames) return;
     const trained = trainedBrain(brain, group.best?.score ?? 0);
     group.best = { brain: trained, score: trained.score };
     if (group.isMixed) {

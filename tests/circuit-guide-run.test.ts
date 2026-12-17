@@ -120,7 +120,7 @@ test('the circuit guide kills the student after a lap and a half', () => {
     const student = group2.pool[0];
 
     race.update(1000);
-    expect(student.teacherFrames).toBeGreaterThan(0);
+    expect(student.distill.teacherFrames).toBeGreaterThan(0);
     expect(student.guideDriven).toBe(true);
 
     // one lap plus half the second: the guide is still driving
@@ -143,8 +143,8 @@ test('the circuit guide kills the student after a lap and a half', () => {
     expect(group2.best?.brain).not.toBe(teacher);
 
     race.update(4000);
-    expect(student.teacher).toBeNull();
-    expect(student.distillRun).toBe(false);
+    expect(student.distill.teacher).toBeNull();
+    expect(student.distill.distillRun).toBe(false);
   } finally {
     env.restore();
   }
@@ -257,7 +257,7 @@ test('a wiped group that is last on the track trains from the best record', () =
     // the student is born at the end of that frame; the next update hands
     // it the teacher
     race.update(2000);
-    expect(student.pool[0].teacher).toBe(teacher);
+    expect(student.pool[0].distill.teacher).toBe(teacher);
     // the auto choice is a transient of this run, never persisted
     expect(loadTrainFrom('circuit', 5)).toBeNull();
   } finally {

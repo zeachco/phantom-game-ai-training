@@ -157,9 +157,7 @@ export function distillStep(
 /**
  * The per-entity distillation state every game's entity update repeats:
  * the teacher-swap reset, the decayed frame counter, the probe distiller,
- * and the error capture. The entity keeps the public surface: `teacher`
- * and `distillRun` are set by the game loop, while `teacherFrames`,
- * `distiller`, and `distillErrors` are read through this object.
+ * and the error capture. Entities reach it through a DistillState holder.
  */
 export class DistillDriver {
   /** frames this entity has been distilling, the step decays over them */
@@ -231,5 +229,61 @@ export class DistillDriver {
     this.distiller = null;
     this.distillErrors = null;
     return this.brain.process(inputs);
+  }
+}
+
+/**
+ * The distillation state every game's entity carries: the teacher slot and
+ * run flag the race loop writes, the driver built next to the brain, and
+ * the three readouts the trainer panel shows. An entity without a brain
+ * (the human) never attaches a driver and reads the zero defaults.
+ */
+export class DistillState {
+  /** the teacher brain driving this entity while its own brain distills,
+   *  null for free training; the race loop writes it every frame */
+  public teacher: NeuralNetwork | null = null;
+  /** the entity belongs to a teacher-driven training run, even when the
+   *  teacher is missing (no champion to copy yet) */
+  public distillRun = false;
+  /** the distillation state: teacher-swap reset, decayed step, probes, and
+   *  the live error; null until a brain attaches */
+  #driver: DistillDriver | null = null;
+
+  /** builds the driver next to the brain; the output ranges bound every
+   *  applied output and every distillation probe */
+  public attach(brain: NeuralNetwork, outputRanges: OutputRanges): void {
+    this.#driver = new DistillDriver(brain, outputRanges);
+  }
+
+  /** frames this entity has been distilling, the step decays over them */
+  public get teacherFrames(): number {
+    return this.#driver?.teacherFrames ?? 0;
+  }
+  /** the probe data of its training run, built on the first distilled frame */
+  public get distiller(): Distiller | null {
+    return this.#driver?.distiller ?? null;
+  }
+  /** per-output applied error of the last live sample, for the network view */
+  public get distillErrors(): number[] | null {
+    return this.#driver?.distillErrors ?? null;
+  }
+
+  /**
+   * The score to restore at frame end, or null for free training, which
+   * keeps earning; see DistillDriver.freezeScore.
+   */
+  public frozenScore(): number | null {
+    return this.#driver?.freezeScore(this.teacher, this.distillRun) ?? null;
+  }
+
+  /**
+   * One brain-decision frame: the teacher's applied output while the run
+   * distills, otherwise the entity's own output. `brain` is only read when
+   * no driver attached, which no current game does; see DistillDriver.frame.
+   */
+  public frame(inputs: number[], brain: NeuralNetwork): number[] {
+    return this.#driver
+      ? this.#driver.frame(this.teacher, this.distillRun, inputs)
+      : brain.process(inputs);
   }
 }

@@ -92,7 +92,7 @@ export function scoreEntries(state: typeof defaultState): ScoreBoardRow[] {
   const liveCars = Array.from(
     new Set([
       ...state.sortedCars.slice(0, config.SCORES_NB),
-      ...state.cars.filter((car) => car.distillRun),
+      ...state.cars.filter((car) => car.distill.distillRun),
     ]),
   );
   return buildScoreBoardRows({

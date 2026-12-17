@@ -384,11 +384,11 @@ export class CircuitRace extends RaceBase<Car, typeof defaultState, Group> {
       const alive = !car.damaged;
       const racing = !car.finished;
       const group = this.groupOf(car);
-      car.teacher = group?.teacher ?? null;
-      car.distillRun = group?.distillRun ?? false;
+      car.distill.teacher = group?.teacher ?? null;
+      car.distill.distillRun = group?.distillRun ?? false;
       // once the guide has actually piloted this car, its track completion is
       // tainted: another model drove it, so LAPS_PER_SEED is not its finish
-      if (car.distillRun && car.teacher) car.guideDriven = true;
+      if (car.distill.distillRun && car.distill.teacher) car.guideDriven = true;
       car.update(this.state.obstacles, this.circuit);
       // Let the guide drive a lap and a half, then kill the student: its
       // position, velocity, and lap timing were all shaped by the teacher,

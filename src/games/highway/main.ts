@@ -449,8 +449,8 @@ export default async (state: typeof defaultState) => {
         const target = car.useAI
           ? trainFroms.get(String(groupKeyOf(car)))
           : undefined;
-        car.teacher = target === undefined ? null : championOf(target);
-        car.distillRun =
+        car.distill.teacher = target === undefined ? null : championOf(target);
+        car.distill.distillRun =
           target !== undefined ||
           learningOnlyGroups.has(String(groupKeyOf(car)));
         car.update(road.borders, state.traffic, deathRays);
@@ -568,12 +568,14 @@ export default async (state: typeof defaultState) => {
       neuralVisualizer.renderNetwork(
         panel.network().ctx,
         followed,
-        camTarget?.teacher ?? null,
-        camTarget?.distillErrors ?? null,
+        camTarget?.distill.teacher ?? null,
+        camTarget?.distill.distillErrors ?? null,
       );
     }
     // the loss graph follows the student's distiller, null outside a run
-    panel.groupPanel.drawLossGraph(camTarget?.distiller?.lossHistory ?? null);
+    panel.groupPanel.drawLossGraph(
+      camTarget?.distill.distiller?.lossHistory ?? null,
+    );
     if (!state.playing) {
       carCtx.font = 'bold 24px Arial';
       carCtx.textBaseline = 'middle';
@@ -742,7 +744,7 @@ export default async (state: typeof defaultState) => {
   function keepTrainedBrain(car: Car) {
     // if no teacher ever drove the car nothing was distilled: the student's
     // weights are untrained and must not replace the group's champion
-    if (!car.teacherFrames) return;
+    if (!car.distill.teacherFrames) return;
     const value = groupKeyOf(car);
     const saved =
       value === 'mixed'
