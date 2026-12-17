@@ -18,7 +18,7 @@ export const TEACHING_RATE = 0.05;
  * signal, see NeuralNetwork.train.
  */
 export function clampOutput(value: number): number {
-  return value < -1 ? -1 : Math.min(value, 1);
+  return clampToRange(value);
 }
 
 /** the applied range of one control, `[min, max]` */

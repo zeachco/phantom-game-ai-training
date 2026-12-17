@@ -264,6 +264,10 @@ export async function loadBaseModels(
   return { source: 'server', written: io.importModels(toImport), synced: true };
 }
 
+// Games that already registered an 'online' retry listener: one listener
+// per game, so a repeated boot load never stacks duplicates.
+const onlineRetryRegistered = new Set<string>();
+
 /**
  * Fire-and-forget boot load of the base models: fetches only the missing
  * server models, imports them into localStorage, and logs the written keys.
@@ -293,7 +297,12 @@ export function loadBaseModelsThen(
     }
   };
   void run();
-  if (retryOnOnline) window.addEventListener('online', () => void run());
+  // One 'online' retry per game: a second loadBaseModelsThen for the same
+  // game must not stack a second listener that re-runs the load again.
+  if (retryOnOnline && !onlineRetryRegistered.has(game)) {
+    onlineRetryRegistered.add(game);
+    window.addEventListener('online', () => void run());
+  }
 }
 
 /**

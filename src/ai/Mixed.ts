@@ -41,8 +41,6 @@ export class MixedNetwork extends NeuralNetwork {
   public selectedIndex = 0;
   /** frames spent driving with each expert */
   public selectionCounts: number[] = [];
-  /** strategy changes during the run */
-  public switches = 0;
 
   /** shared and never mutated, they are saved on their own namespace already */
   #experts: NeuralNetwork[] = [];
@@ -117,7 +115,6 @@ export class MixedNetwork extends NeuralNetwork {
     this.#lastInputs = inputs;
     const { index, outputs } = this.#forward(inputs);
 
-    if (index !== this.selectedIndex) this.switches++;
     this.selectedIndex = index;
     this.selectionCounts[index] = (this.selectionCounts[index] || 0) + 1;
     this.#shares = null;

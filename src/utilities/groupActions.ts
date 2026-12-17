@@ -380,12 +380,16 @@ export function createGroupActions(options: GroupActionsOptions): GroupActions {
     if (value === 0) {
       io.discardGameModels();
     } else {
+      // A layer's delete also drops the mixed save, once per request, not
+      // once per target.
+      let anyDeleted = false;
       for (let i = 0; i < targets.length; i++) {
         if (results[i] === null) continue;
+        anyDeleted = true;
         const target = targets[i];
         if (target !== 'mixed') io.discardModel(target);
-        io.discardModel(MIXED_LEVELS, MIXED_KIND);
       }
+      if (anyDeleted) io.discardModel(MIXED_LEVELS, MIXED_KIND);
     }
     reinitialize();
     const deleted = results.reduce<number>(
