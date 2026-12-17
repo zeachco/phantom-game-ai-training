@@ -1,7 +1,7 @@
 import { MixedNetwork } from '../../ai/Mixed';
 import type { NeuralNetwork } from '../../ai/Network';
 import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
-import { fileUtilities } from '../../ai/utils';
+import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
@@ -34,9 +34,7 @@ import { brainId, type defaultState, scoreBoardRows } from './utilities';
 
 const neuralVisualizer = new Visualizer(config);
 
-const io = fileUtilities('climb', makeSubmitChecker('climb'));
-if (config.CLEAR_STORAGE) io.discardGameModels();
-io.compactSaves();
+const io = initGameStorage('climb', makeSubmitChecker('climb'));
 
 /** world height visible on screen at the reference scale */
 const VIEW_HEIGHT = 420;

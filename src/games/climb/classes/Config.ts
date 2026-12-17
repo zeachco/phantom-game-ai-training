@@ -167,8 +167,6 @@ class Config {
   // dx/dy; wall and platform-edge distances scale by TOWER_WIDTH.
   public SENSOR_LENGTH = 300;
 
-  public CLEAR_STORAGE =
-    typeof window !== 'undefined' && /clear/.test(window.location.href);
   /** browser cap while the human is active, so the reference 90 FPS rate is
    *  what the human plays at even when following an AI player */
   public HUMAN_FPS_CAP_ENABLED = true;

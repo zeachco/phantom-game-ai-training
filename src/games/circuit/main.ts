@@ -6,7 +6,7 @@ import {
   loadBaseModelsThen,
   makeSubmitChecker,
 } from '../../ai/serverSync';
-import { fileUtilities } from '../../ai/utils';
+import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
@@ -49,12 +49,10 @@ import {
 
 const neuralVisualizer = new Visualizer(config);
 
-const io = fileUtilities(
+const io = initGameStorage(
   'circuit',
   makeSubmitChecker('circuit', { globalScore: globalRecordForGroup }),
 );
-if (config.CLEAR_STORAGE) io.discardGameModels();
-io.compactSaves();
 
 /** Base models: the best community submissions from the server. */
 async function loadDefaultModels(onlyMissing = false): Promise<string[]> {

@@ -1,3 +1,4 @@
+import { clearStorageRequested } from '../utilities/env';
 import { isSameObject } from '../utilities/object';
 import { readJson } from '../utilities/storage';
 import { DEFAULT_KIND, type NeuralNetwork } from './Network';
@@ -400,4 +401,20 @@ export function fileUtilities(
     });
     return written;
   }
+}
+
+/**
+ * The storage boot every game runs once at startup: open the io door for
+ * this game, apply the `clear` URL wipe when it is asked for (the debug
+ * flag lives in utilities/env), then compact any legacy save payloads.
+ * Returns the io handle the game keeps for its whole life.
+ */
+export function initGameStorage(
+  game: string,
+  onSaved?: (namespace: string, models: ModelsByLayerCount[number][]) => void,
+) {
+  const io = fileUtilities(game, onSaved);
+  if (clearStorageRequested) io.discardGameModels();
+  io.compactSaves();
+  return io;
 }

@@ -9,7 +9,7 @@ import {
 import { NeuralNetwork } from '../../ai/Network';
 import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
 import type { SavedModel } from '../../ai/utils';
-import { fileUtilities, networkLevelSizes } from '../../ai/utils';
+import { initGameStorage, networkLevelSizes } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
@@ -51,9 +51,7 @@ import { defaultState, mixedColor, scoreEntries } from './utilities';
 const neuralVisualizer = new Visualizer(config);
 
 const checkHighwayModel = makeSubmitChecker('highway');
-const io = fileUtilities('highway', checkHighwayModel);
-if (config.CLEAR_STORAGE) io.discardGameModels();
-io.compactSaves();
+const io = initGameStorage('highway', checkHighwayModel);
 
 /**
  * The mutation target shrinks for old saved brains: a brain at version 10 or

@@ -8,6 +8,11 @@ export const isDemo =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('demo') === 'true';
 
+/** `clear` anywhere in the URL is the debug wipe: the game drops its local
+ *  saves at startup. Every game's storage boot reads this one flag. */
+export const clearStorageRequested =
+  typeof window !== 'undefined' && /clear/.test(window.location.href);
+
 /** True on machines where the default population would stutter: few cores
  *  or little memory (Chromium only reports the latter). */
 export function likelyLagsOnHeavyJs(): boolean {

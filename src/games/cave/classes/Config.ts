@@ -367,8 +367,6 @@ class Config {
    *  budget above is consumed this much faster */
   public SECTION_GAUGE_DRAIN = 4;
 
-  public CLEAR_STORAGE =
-    typeof window !== 'undefined' && /clear/.test(window.location.href);
   /** optional browser cap while a human is actively being followed */
   public HUMAN_FPS_CAP_ENABLED = true;
   public HUMAN_FPS_CAP = 90;

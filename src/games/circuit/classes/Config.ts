@@ -106,8 +106,6 @@ class Config {
   public CAR_FRICTION = 0.005;
   /** top speed in u/f */
   public CAR_MAX_SPEED = 9;
-  public CLEAR_STORAGE =
-    typeof window !== 'undefined' && /clear/.test(window.location.href);
   /** leaving the road kills; score comes from claiming checkpoints */
 
   /** optional browser cap while a human is actively being followed */

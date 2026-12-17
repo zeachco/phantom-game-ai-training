@@ -5,7 +5,7 @@ import {
   loadBaseModelsThen,
   makeSubmitChecker,
 } from '../../ai/serverSync';
-import { fileUtilities } from '../../ai/utils';
+import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
@@ -55,9 +55,7 @@ function screenScale(scale = DEFAULT_SCREEN_SCALE) {
   return Number.isFinite(scale) && scale > 0 ? scale : DEFAULT_SCREEN_SCALE;
 }
 
-const io = fileUtilities('cave', makeSubmitChecker('cave'));
-if (config.CLEAR_STORAGE) io.discardGameModels();
-io.compactSaves();
+const io = initGameStorage('cave', makeSubmitChecker('cave'));
 
 /**
  * A small playable 3D cave. The cave and collision queries are deterministic
