@@ -291,13 +291,32 @@ export abstract class RaceBase<
   }
 
   #spawnSlots(group: TGroup): number[] {
-    // why: distillRun is the spawn contract shared by every pool-rebuild site (setTrainFrom, respawn, endDistillRuns) — one flag, no per-call re-derivation.
+    // why: distillRun is the spawn contract shared by every pool-rebuild site (setTrainFrom, respawn, reset, endDistillRuns) — one flag, no per-call re-derivation.
     // a teacher-driven run needs a single student, nothing more
     if (group.distillRun) return [0];
     return Array.from(
       { length: this.profile.carsPerGroup },
       (_value, slot) => slot,
     );
+  }
+
+  /**
+   * The one pool rebuild every site goes through. The old members leave the
+   * entity list and the living count. The spawn contract (#spawnSlots) fields
+   * the fresh pool: a single student while the group distills, the full
+   * swarm otherwise. The sorted mirror follows. No site can field a
+   * distilling group with more than its one student.
+   */
+  #swapPool(group: TGroup, oldPool: TEntity[]): void {
+    const oldLiving = oldPool.filter((entity) => !entity.damaged).length;
+    const removed = new Set(oldPool);
+    this.entities = this.entities.filter((entity) => !removed.has(entity));
+    group.pool = this.#spawnSlots(group).map((slot) =>
+      this.spawnEntity(group, slot),
+    );
+    this.entities.push(...group.pool);
+    this.state.living += group.pool.length - oldLiving;
+    this.sortedEntities = this.entities.slice();
   }
 
   protected promote(group: TGroup, entity: TEntity): void {
@@ -338,13 +357,7 @@ export abstract class RaceBase<
     )
       return;
 
-    const corpses = new Set(group.pool);
-    this.entities = this.entities.filter((entity) => !corpses.has(entity));
-    group.pool = this.#spawnSlots(group).map((slot) =>
-      this.spawnEntity(group, slot),
-    );
-    this.entities.push(...group.pool);
-    this.state.living += group.pool.length;
+    this.#swapPool(group, group.pool);
   }
 
   /** A fully crashed group can restart as a student only while it is in the
@@ -455,15 +468,7 @@ export abstract class RaceBase<
    * marking it with the training emoji so the panel and the world agree.
    */
   #restartAsStudent(group: TGroup): void {
-    const corpses = new Set(group.pool);
-    const oldLiving = group.pool.filter((entity) => !entity.damaged).length;
-    this.entities = this.entities.filter((entity) => !corpses.has(entity));
-    group.pool = this.#spawnSlots(group).map((slot) =>
-      this.spawnEntity(group, slot),
-    );
-    this.entities.push(...group.pool);
-    this.state.living += group.pool.length - oldLiving;
-    this.sortedEntities = this.entities.slice();
+    this.#swapPool(group, group.pool);
   }
 
   /** Restore the persisted distillation targets the in-memory carryover did
@@ -555,9 +560,6 @@ export abstract class RaceBase<
     if (groupIndex < 0) return;
 
     const oldGroup = this.groups[groupIndex];
-    const oldPool = new Set(oldGroup.pool);
-    const oldLiving = oldGroup.pool.filter((entity) => !entity.damaged).length;
-    this.entities = this.entities.filter((entity) => !oldPool.has(entity));
     const group = this.createGroup({
       ...oldGroup,
       pool: [],
@@ -570,13 +572,9 @@ export abstract class RaceBase<
     else this.state.sortedModels[group.layer] = [];
     if (!group.isMixed) this.#refreshExperts();
 
-    group.pool = new Array(this.profile.carsPerGroup);
-    for (let slot = 0; slot < this.profile.carsPerGroup; slot++) {
-      group.pool[slot] = this.spawnEntity(group, slot);
-    }
-    this.entities.push(...group.pool);
-    this.state.living += group.pool.length - oldLiving;
-    this.sortedEntities = this.entities.slice();
+    // the spread above keeps the distill selection, so the fresh pool goes
+    // through the spawn contract: a distilling group fields its one student
+    this.#swapPool(group, oldGroup.pool);
   }
 
   /** Reorders the live entity list by score. Only the throttled HUD reads the

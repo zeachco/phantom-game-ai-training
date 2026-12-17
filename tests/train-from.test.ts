@@ -290,6 +290,57 @@ test('a distilling group is driven by the teacher while its own brains backpropa
   }
 });
 
+test('resetting a group keeps its distill run on the single-student contract', () => {
+  const store = new Map<string, string>();
+  const env = stubRaceEnv(store);
+  try {
+    const state = {} as typeof defaultState;
+    const race = new ClimbRace(state, stubIo(), 0);
+    race.initialize();
+
+    // a constant teacher champion in group 1, then group 2 distills from it
+    const group1 = race.groups.find((g) => g.layer === 1)!;
+    const free = race.groups.find((g) => g.layer === 3)?.pool[0];
+    const teacher = new NeuralNetwork(
+      free.brain?.inputCount,
+      free.brain?.outputCount,
+      1,
+    );
+    teacher.process = () => [0.9, 0.1, 0];
+    teacher.score = 42;
+    group1.best = { brain: teacher, score: 42 };
+
+    expect(race.setTrainFrom(2, 1)).toBe(true);
+    const group2 = race.groups.find((g) => g.layer === 2)!;
+    expect(group2.pool.length).toBe(1);
+    group2.best = { brain: teacher, score: 7 };
+
+    // resetting the group's saves must not break the run: the selection
+    // survives, the champion is cleared, and the fresh pool still fields
+    // exactly one student, not the full swarm
+    race.resetBrainGroup(2);
+    const reset = race.groups.find((g) => g.layer === 2)!;
+    expect(reset.trainFrom).toBe(1);
+    expect(reset.distillRun).toBe(true);
+    expect(reset.best).toBeNull();
+    expect(reset.pool.length).toBe(1);
+
+    // the living count stays consistent with the entity list
+    expect(state.living).toBe(
+      state.players.filter((player) => !player.damaged).length,
+    );
+
+    // a free group still resets to the full swarm
+    const swarmSize = race.groups.find((g) => g.layer === 3)!.pool.length;
+    race.resetBrainGroup(3);
+    const resetFree = race.groups.find((g) => g.layer === 3)!;
+    expect(resetFree.distillRun).toBe(false);
+    expect(resetFree.pool.length).toBe(swarmSize);
+  } finally {
+    env.restore();
+  }
+});
+
 test('a champion loaded from the saves (plain data) still drives as a teacher', () => {
   const store = new Map<string, string>();
   const env = stubRaceEnv(store);
