@@ -126,6 +126,49 @@ function finiteScore(value: unknown): number | undefined {
     : undefined;
 }
 
+interface ModelDoc {
+  group: string;
+  score: number;
+  model: unknown;
+}
+
+/**
+ * The usable docs of a /api/models answer, normalized: the group key, the
+ * ranking score (globalScore first, then score, then the model's own score),
+ * and the model itself. Null when the request failed or answered no JSON;
+ * an empty list when the server answered but held nothing usable.
+ */
+function parseModelDocs(data: unknown): ModelDoc[] | null {
+  if (data === undefined) return null; // unreachable, or no JSON body
+  const docs =
+    data && typeof data === 'object'
+      ? (data as { models?: unknown }).models
+      : undefined;
+  if (!Array.isArray(docs)) return [];
+  const parsed: ModelDoc[] = [];
+  for (const raw of docs) {
+    if (!raw || typeof raw !== 'object') continue;
+    const doc = raw as {
+      group?: unknown;
+      score?: unknown;
+      globalScore?: unknown;
+      model?: { levels?: unknown; score?: unknown };
+    };
+    if (typeof doc.group !== 'string') continue;
+    if (!isLooseSavedModel(doc.model)) continue;
+    parsed.push({
+      group: doc.group,
+      score:
+        finiteScore(doc.globalScore) ??
+        finiteScore(doc.score) ??
+        finiteScore(doc.model.score) ??
+        0,
+      model: doc.model,
+    });
+  }
+  return parsed;
+}
+
 /**
  * Best submitted brain per group key, or null when the server is
  * unreachable or answers non-OK. An empty record means the server answered
@@ -135,35 +178,17 @@ function finiteScore(value: unknown): number | undefined {
 export async function fetchBaseModels(
   game: string,
 ): Promise<Record<string, { score: number; model: unknown }> | null> {
-  const data = await timedJson(
-    `${SERVER_URL}/api/models?game=${encodeURIComponent(game)}&limit=200`,
+  const docs = parseModelDocs(
+    await timedJson(
+      `${SERVER_URL}/api/models?game=${encodeURIComponent(game)}&limit=200`,
+    ),
   );
-  if (data === undefined) return null; // unreachable, or no JSON body
-  const docs =
-    data && typeof data === 'object'
-      ? (data as { models?: unknown }).models
-      : undefined;
-  if (!Array.isArray(docs) || !docs.length) return {};
+  if (docs === null) return null;
   const best: Record<string, { score: number; model: unknown }> = {};
-  for (const raw of docs) {
-    if (!raw || typeof raw !== 'object') continue;
-    const doc = raw as {
-      group?: unknown;
-      score?: unknown;
-      globalScore?: unknown;
-      model?: { levels?: unknown; score?: unknown };
-    };
-    const group = doc.group;
-    const model = doc.model;
-    if (typeof group !== 'string' || !group.startsWith(`${game}_`)) continue;
-    if (!isLooseSavedModel(model)) continue;
-    const score =
-      finiteScore(doc.globalScore) ??
-      finiteScore(doc.score) ??
-      finiteScore(model.score) ??
-      0;
-    if (!best[group] || score > best[group].score)
-      best[group] = { score, model };
+  for (const doc of docs) {
+    if (!doc.group.startsWith(`${game}_`)) continue;
+    if (!best[doc.group] || doc.score > best[doc.group].score)
+      best[doc.group] = { score: doc.score, model: doc.model };
   }
   return best;
 }
@@ -278,35 +303,14 @@ export function loadBaseModelsThen(
 async function fetchGroupModel(
   game: string,
   group: string,
-): Promise<{ score: number; model: unknown } | null> {
-  const data = await timedJson(
-    `${SERVER_URL}/api/models?game=${encodeURIComponent(game)}&group=${encodeURIComponent(group)}&limit=1`,
+): Promise<ModelDoc | null> {
+  const docs = parseModelDocs(
+    await timedJson(
+      `${SERVER_URL}/api/models?game=${encodeURIComponent(game)}&group=${encodeURIComponent(group)}&limit=1`,
+    ),
   );
-  if (data === undefined) return null; // unreachable, or no JSON body
-  const docs =
-    data && typeof data === 'object'
-      ? (data as { models?: unknown }).models
-      : undefined;
-  if (!Array.isArray(docs)) return null;
-  for (const raw of docs) {
-    if (!raw || typeof raw !== 'object') continue;
-    const doc = raw as {
-      group?: unknown;
-      score?: unknown;
-      globalScore?: unknown;
-      model?: { levels?: unknown; score?: unknown };
-    };
-    if (doc.group !== group) continue;
-    const model = doc.model;
-    if (!isLooseSavedModel(model)) continue;
-    const score =
-      finiteScore(doc.globalScore) ??
-      finiteScore(doc.score) ??
-      finiteScore(model.score) ??
-      0;
-    return { score, model };
-  }
-  return null;
+  if (docs === null) return null;
+  return docs.find((doc) => doc.group === group) ?? null;
 }
 
 /**
@@ -403,20 +407,22 @@ async function parseErrorBody(
   }
 }
 
-/** Submits one brain to the server. */
-async function submitModel(
-  game: string,
-  group: string,
-  model: ModelsByLayerCount[number],
-  score: number,
-  globalScore?: number,
-  trackCount?: number,
-): Promise<SubmitResult> {
-  try {
-    const payload: Record<string, unknown> = { game, group, model, score };
-    if (globalScore !== undefined) payload.globalScore = globalScore;
-    if (trackCount !== undefined) payload.trackCount = trackCount;
+/** The wire body of a submit, shared by the POST and the unload beacon. */
+function submitPayload(item: Pending): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    game: item.game,
+    group: item.group,
+    model: item.model,
+    score: item.score,
+  };
+  if (item.globalScore !== undefined) payload.globalScore = item.globalScore;
+  if (item.trackCount !== undefined) payload.trackCount = item.trackCount;
+  return payload;
+}
 
+/** Submits one brain to the server. */
+async function submitModel(item: Pending): Promise<SubmitResult> {
+  try {
     const res = await timedFetch(
       `${SERVER_URL}/api/models`,
       {
@@ -425,7 +431,7 @@ async function submitModel(
           'content-type': 'application/json',
           'x-client-id': clientId(),
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(submitPayload(item)),
       },
       SUBMIT_TIMEOUT_MS,
     );
@@ -580,14 +586,7 @@ function enqueue(item: Pending): void {
   chain = chain
     .then(async () => {
       try {
-        const result = await submitModel(
-          item.game,
-          item.group,
-          item.model,
-          item.score,
-          item.globalScore,
-          item.trackCount,
-        );
+        const result = await submitModel(item);
         handleResult(item, result);
       } finally {
         // The sig is out of flight before the next item starts, so a newer
@@ -614,14 +613,7 @@ function removeSubmittedSig(game: string, sig: string): void {
  * model.
  */
 function submitViaBeacon(item: Pending): void {
-  const payload: Record<string, unknown> = {
-    game: item.game,
-    group: item.group,
-    model: item.model,
-    score: item.score,
-  };
-  if (item.globalScore !== undefined) payload.globalScore = item.globalScore;
-  if (item.trackCount !== undefined) payload.trackCount = item.trackCount;
+  const payload = submitPayload(item);
   // a beacon cannot set headers, so the client id rides in the body
   payload.clientId = clientId();
   const sent = navigator.sendBeacon(
