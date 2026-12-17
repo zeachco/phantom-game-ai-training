@@ -622,15 +622,18 @@ test('GET /api/clients/me answers null then the doc once registered', async () =
 // Error mapping and body limits
 // ---------------------------------------------------------------------------
 
-test('mongo trouble answers 503', async () => {
-  holder.error = Object.assign(new Error('selection failed'), {
-    name: 'MongoServerSelectionError',
-  });
-  const res = await handle(request('GET', '/api/models'));
-  expect(res.status).toBe(503);
-  expect(((await res.json()) as { error: string }).error).toContain(
-    'mongo unavailable',
+test('mongo trouble answers 503 without leaking the driver message', async () => {
+  holder.error = Object.assign(
+    new Error('selection failed on db-internal:27017'),
+    {
+      name: 'MongoServerSelectionError',
+    },
   );
+  const res = await handle(request('GET', '/api/models'));
+  // The driver message carries topology details; the client only ever sees
+  // the generic string.
+  expect(await res.json()).toEqual({ error: 'mongo unavailable' });
+  expect(res.status).toBe(503);
 });
 
 test('an unconfigured mongo answers 503 with the not-ready message', async () => {

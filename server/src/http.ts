@@ -432,7 +432,10 @@ export async function handle(req: Request): Promise<Response> {
       return json({ error: err.message }, 503);
     }
     if (isMongoError(err)) {
-      return json({ error: `mongo unavailable: ${err.message}` }, 503);
+      // The driver message carries topology details (hosts, ports, retry
+      // state), so it is logged for operators but never sent to the client.
+      console.error(err);
+      return json({ error: 'mongo unavailable' }, 503);
     }
     console.error(err);
     return json({ error: 'internal server error' }, 500);
