@@ -74,6 +74,10 @@ export function networkLevelSizes(
   );
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 /** one persisted level: a row-major weight matrix of finite numbers */
 function isLevelShapeValid(
   level: unknown,
@@ -89,9 +93,7 @@ function isLevelShapeValid(
       (row) =>
         Array.isArray(row) &&
         row.length === outputCount &&
-        row.every(
-          (weight) => typeof weight === 'number' && Number.isFinite(weight),
-        ),
+        row.every((weight) => isFiniteNumber(weight)),
     )
   );
 }
@@ -116,6 +118,21 @@ function isModelShapeValid(
     kind?: unknown;
     expertIds?: unknown;
   };
+
+  // Scalar metadata must be finite numbers when present, mirroring the
+  // server's door (server/src/validate.ts isSavedModel): these fields reach
+  // the HUD through brain.id and the save diff arithmetic, where a string
+  // would be rendered as markup or poison the ranking.
+  for (const field of [
+    'version',
+    'score',
+    'mutationIndex',
+    'mutationFactor',
+    'diff',
+  ] as const) {
+    const value = (saved as Record<string, unknown>)[field];
+    if (value !== undefined && !isFiniteNumber(value)) return false;
+  }
   if (
     !Array.isArray(saved.levels) ||
     saved.levels.length !== shape.levelSizes.length - 1

@@ -1,6 +1,6 @@
 import { isDemo, likelyLagsOnHeavyJs } from '../../../utilities/env';
 
-export { isDemo, likelyLagsOnHeavyJs };
+export { isDemo };
 
 class Config {
   // population

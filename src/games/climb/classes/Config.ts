@@ -1,6 +1,6 @@
 import { isDemo, likelyLagsOnHeavyJs } from '../../../utilities/env';
 
-export { isDemo, likelyLagsOnHeavyJs };
+export { isDemo };
 
 /** `?slots=N` overrides the per-platform sensor slot count, e.g. ?slots=15. */
 export const SLOTS = (() => {

@@ -1,5 +1,15 @@
 import { isGamePaused, setGamePaused } from './gameClock';
 
+/** Escapes the three characters that can break out of an HTML text node or
+ *  a double-quoted attribute. Every innerHTML write that interpolates a
+ *  value which did not come from this codebase goes through it. */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 export function createCanvas() {
   const can = document.createElement('canvas');
   document.body.appendChild(can);

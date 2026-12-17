@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { NeuralNetwork } from '../src/ai/Network';
-import { fileUtilities } from '../src/ai/utils';
+import { fileUtilities, networkLevelSizes } from '../src/ai/utils';
 import { installLocalStorage } from './testEnv';
 
 function makeStorage(maxModels = Infinity) {
@@ -96,5 +96,35 @@ test('compactSaves rewrites old model payloads without touching score records', 
     if (!compacted) throw new Error('legacy model save was removed');
     expect(compacted.length).toBeLessThan(oldModels.length);
     expect(store.get('cave_score_5')).toBe(scores);
+  });
+});
+
+test('the load door rejects saves with non-numeric metadata', () => {
+  const { store, storage } = makeStorage();
+  withStorage(storage as Storage, () => {
+    const brain = new NeuralNetwork(6, 3, 2);
+    const io = fileUtilities('cave');
+    const shapeForLayer = (layers: number) => ({
+      levelSizes: networkLevelSizes(6, 3, layers),
+    });
+    io.saveModelList(2, [brain]);
+    const raw = store.get('cave_2');
+    if (!raw) throw new Error('model save was not written');
+
+    // a crafted or hand-edited save: valid weights, string metadata. The
+    // strings would otherwise reach the HUD through brain.id and the diff
+    // arithmetic, so the door must discard the save like a bad shape.
+    for (const field of ['version', 'score', 'mutationIndex'] as const) {
+      const crafted = JSON.parse(raw);
+      crafted[0][field] = '<img src=x onerror=alert(1)>';
+      store.set('cave_2', JSON.stringify(crafted));
+      expect(io.loadAllModelLayers(2, undefined, shapeForLayer)).toEqual([]);
+      expect(store.has('cave_2')).toBe(false);
+      store.set('cave_2', raw);
+    }
+
+    // the same save with numeric metadata still loads
+    const loaded = io.loadAllModelLayers(2, undefined, shapeForLayer);
+    expect(loaded[2]?.length).toBe(1);
   });
 });

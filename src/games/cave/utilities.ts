@@ -1,18 +1,12 @@
 import type { ModelsByLayerCount } from '../../ai/utils';
 import { MIXED_COLOR } from '../../utilities/ai/colors';
-import {
-  brainId,
-  brainKey,
-  type GroupBase,
-  type GroupScores,
-} from '../../utilities/groupScores';
+import { brainId, brainKey, type GroupBase } from '../../utilities/groupScores';
 import type { ScoreBoardRow } from '../../utilities/scoreBoard';
 import { scoreBoardRows as sharedScoreBoardRows } from '../../utilities/scoreBoard';
 import type { Ball } from './classes/Ball';
 import type { Cave } from './classes/Cave';
 import { config } from './classes/Config';
 
-export type { GroupScores };
 export { brainId };
 
 /** a training group: the shared group shape plus the cave's own fields */

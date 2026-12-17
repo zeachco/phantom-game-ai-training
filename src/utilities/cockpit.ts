@@ -7,7 +7,7 @@
  * cockpit.readout (speedo last), places cockpit.stats where its layout wants,
  * draws the gamepad on cockpit.ctx, and drives visibility with cockpit.show.
  */
-import { ctx2d } from './dom';
+import { ctx2d, escapeHtml } from './dom';
 import { GAMEPAD_CANVAS_SIZE } from './driveIndicators';
 import { NEUTRAL_COLOR } from './sidePanel';
 
@@ -113,7 +113,12 @@ export function createCockpit(options: CockpitOptions = {}): Cockpit {
     readout,
     stats,
     setStats(lines: string[]) {
-      const html = lines.map((line) => `<span>${line}</span>`).join('');
+      // the lines carry saved-model metadata (brain id, mutation factor);
+      // the load door rejects non-numeric metadata, and this escape is the
+      // second line of defense before the markup reaches the DOM
+      const html = lines
+        .map((line) => `<span>${escapeHtml(line)}</span>`)
+        .join('');
       if (html !== lastStatsHtml) {
         lastStatsHtml = html;
         stats.innerHTML = html;
