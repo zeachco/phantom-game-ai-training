@@ -12,7 +12,7 @@ import {
   mongoState,
   type ScoreDoc,
 } from './db.ts';
-import { bestModelPerVariantPipeline } from './modelsQuery.ts';
+import { bestModelPerVariantPipeline, MODEL_RANK_SORT } from './modelsQuery.ts';
 import { GAMES, isGame, isSavedModel, isUuid } from './validate.ts';
 
 // instanceof is unreliable here: Bun can load two copies of the mongodb
@@ -56,6 +56,10 @@ function json(data: unknown, status = 200): Response {
 // Brain payloads are a few kilobytes; 8 MiB is generous headroom. The cap
 // keeps one oversized POST from exhausting server memory.
 const MAX_BODY_CHARS = 8 * 1024 * 1024;
+
+// The shipped client submits one model per request; the cap keeps a
+// hand-crafted request from stuffing hundreds of brains into one call.
+const MAX_MODELS_PER_SUBMIT = 64;
 
 async function readJson(req: Request): Promise<Record<string, unknown>> {
   const declared = Number(req.headers.get('content-length') ?? 0);
@@ -117,7 +121,7 @@ async function bestModelScore(
   const docs = await db
     .collection<ModelDoc>('models')
     .find({ game, group })
-    .sort({ globalScore: -1, score: -1, submittedAt: -1 })
+    .sort(MODEL_RANK_SORT)
     .limit(200)
     .project({ globalScore: 1, score: 1 })
     .toArray();
@@ -185,7 +189,7 @@ async function handleModels(
       const models = await db
         .collection<ModelDoc>('models')
         .find(filter)
-        .sort({ globalScore: -1, score: -1, submittedAt: -1 })
+        .sort(MODEL_RANK_SORT)
         .limit(limit)
         .toArray();
       return { count: models.length, models };
@@ -238,6 +242,11 @@ async function handleModels(
   }
   const clientId = requireClientId(req, body);
   const rawModels = Array.isArray(body.models) ? body.models : [body.model];
+  if (rawModels.length > MAX_MODELS_PER_SUBMIT) {
+    throw badRequest(
+      `too many models in one submit (max ${MAX_MODELS_PER_SUBMIT})`,
+    );
+  }
   const models = rawModels.filter(isSavedModel);
   if (models.length === 0) {
     throw badRequest(
@@ -365,7 +374,9 @@ async function handleVerify(
   const doc = await db.collection<ScoreDoc>('scores').findOne({ _id: scoreId });
   if (!doc) throw new HttpError(404, 'score not found');
   if (doc.verified)
-    throw new HttpError(409, 'score is already verified', { score: doc });
+    // No doc in the error body: the stored doc carries the claimant's
+    // clientId, and an error must not hand it to any caller.
+    throw new HttpError(409, 'score is already verified');
 
   // The replay must come from a different browser than the claimant, so a
   // visitor cannot verify their own score by echoing it back.
@@ -411,7 +422,7 @@ async function handleVerify(
     },
     { returnDocument: 'after' },
   );
-  return (updated ?? doc) as unknown;
+  return updated ?? doc;
 }
 
 /**

@@ -199,6 +199,26 @@ test('POST /api/models rejects a brain with a bad shape', async () => {
   );
 });
 
+test('POST /api/models rejects more models than the submit cap', async () => {
+  const res = await handle(
+    jsonRequest(
+      'POST',
+      '/api/models',
+      {
+        game: 'cave',
+        group: 'cave_5',
+        models: Array.from({ length: 65 }, () => brain()),
+        score: 10,
+      },
+      { 'x-client-id': CLIENT },
+    ),
+  );
+  expect(res.status).toBe(400);
+  expect(((await res.json()) as { error: string }).error).toContain(
+    'too many models',
+  );
+});
+
 test('POST /api/models answers 409 when the server holds a better brain', async () => {
   models().docs.push(modelDoc({ globalScore: 50, score: 50 }));
   const res = await handle(
@@ -513,11 +533,21 @@ test('verify answers 409 when the score is already verified', async () => {
     jsonRequest(
       'POST',
       `/api/scores/${id}/verify`,
-      { confirmedScore: 100 },
-      { 'x-client-id': VERIFIER },
+      {
+        confirmedScore: 100,
+      },
+      {
+        'x-client-id': VERIFIER,
+      },
     ),
   );
   expect(second.status).toBe(409);
+  // The error body must not carry the stored doc: it holds the claimant's
+  // clientId, and an error must not hand it to any caller.
+  const body = (await second.json()) as Record<string, unknown>;
+  expect(body.error).toBe('score is already verified');
+  expect(body).not.toHaveProperty('score');
+  expect(body).not.toHaveProperty('clientId');
 });
 
 test('verify answers 422 when the replay misses the claim', async () => {

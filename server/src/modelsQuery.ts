@@ -1,8 +1,9 @@
 import type { Document } from 'mongodb';
 
 /** Ranking used everywhere models are read: the cross-track aggregate first,
- *  then the plain score (legacy docs), then recency. */
-const MODEL_RANK_SORT = {
+ *  then the plain score (legacy docs), then recency. Exported so the plain
+ *  find/sort paths in http.ts share this one definition. */
+export const MODEL_RANK_SORT = {
   globalScore: -1,
   score: -1,
   submittedAt: -1,

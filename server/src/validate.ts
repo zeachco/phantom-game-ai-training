@@ -20,8 +20,17 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+// Slot ids look like "9.3" (layer.rank, see expertSlotIds() in
+// src/ai/Mixed.ts). The caps keep a hand-crafted body from stuffing
+// megabytes of strings into expertIds.
+const MAX_SLOT_IDS = 64;
+const MAX_SLOT_ID_LENGTH = 64;
+
 function isSlotId(id: unknown): boolean {
-  return (typeof id === 'string' && id.length > 0) || isFiniteNumber(id);
+  if (isFiniteNumber(id)) return true;
+  return (
+    typeof id === 'string' && id.length > 0 && id.length <= MAX_SLOT_ID_LENGTH
+  );
 }
 
 function isWeightMatrix(weights: unknown): boolean {
@@ -86,6 +95,7 @@ export function isSavedModel(value: unknown): boolean {
     if (
       !Array.isArray(expertIds) ||
       expertIds.length === 0 ||
+      expertIds.length > MAX_SLOT_IDS ||
       expertIds.some((id) => !isSlotId(id))
     ) {
       return false;

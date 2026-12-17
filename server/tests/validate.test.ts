@@ -63,6 +63,25 @@ test('isSavedModel still tolerates numeric expertIds', () => {
   expect(isSavedModel(model)).toBe(true);
 });
 
+test('isSavedModel caps expertIds count and id length', () => {
+  // Slot ids look like "9.3"; the caps keep a hand-crafted body from
+  // stuffing megabytes of strings into expertIds.
+  const atCap = brain();
+  atCap.kind = 'mixed';
+  atCap.expertIds = Array.from({ length: 64 }, (_, i) => `${i}.1`);
+  expect(isSavedModel(atCap)).toBe(true);
+
+  const tooMany = brain();
+  tooMany.kind = 'mixed';
+  tooMany.expertIds = Array.from({ length: 65 }, (_, i) => `${i}.1`);
+  expect(isSavedModel(tooMany)).toBe(false);
+
+  const tooLong = brain();
+  tooLong.kind = 'mixed';
+  tooLong.expertIds = ['x'.repeat(65)];
+  expect(isSavedModel(tooLong)).toBe(false);
+});
+
 test('isSavedModel rejects non-finite scalar metadata', () => {
   // version, score, mutationIndex, mutationFactor and diff reach the browser
   // HUD, so a string or other non-number must be rejected at the API door.

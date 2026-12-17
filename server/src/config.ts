@@ -1,6 +1,18 @@
 // Environment configuration. Bun auto-loads .env from the server/ directory.
 
-export const PORT = Number(process.env.PORT ?? 3000);
+/**
+ * Parses an env value as a finite number, falling back when the value is
+ * missing, blank, or malformed. A NaN here would silently break the server
+ * (port) or disable the replay check (tolerance), so bad input never
+ * reaches the constants below.
+ */
+export function envNumber(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export const PORT = envNumber(process.env.PORT, 3000);
 
 export const MONGO_URL = (process.env.MONGO_URL ?? '').trim();
 
@@ -19,4 +31,8 @@ export const DB_NAME = (() => {
 
 // Relative tolerance used when a verifier process replays a claimed score.
 // The replayed score must reach at least claimed * (1 - VERIFY_TOLERANCE).
-export const VERIFY_TOLERANCE = Number(process.env.VERIFY_TOLERANCE ?? 0.05);
+// Clamped to [0, 1]: a tolerance above 1 would let any replay pass.
+export const VERIFY_TOLERANCE = Math.min(
+  Math.max(envNumber(process.env.VERIFY_TOLERANCE, 0.05), 0),
+  1,
+);
