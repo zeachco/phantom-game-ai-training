@@ -367,6 +367,15 @@ async function handleVerify(
   if (doc.verified)
     throw new HttpError(409, 'score is already verified', { score: doc });
 
+  // The replay must come from a different browser than the claimant, so a
+  // visitor cannot verify their own score by echoing it back.
+  if (verifierId === doc.clientId) {
+    throw new HttpError(
+      403,
+      'cannot verify your own score: the replay must come from another client',
+    );
+  }
+
   // A claim only matters if it would stand above the verified best so far.
   const best = await bestVerifiedScore(db, doc.game);
   if (doc.score < best) {
@@ -455,7 +464,7 @@ async function route(req: Request): Promise<Response> {
         'GET /api/scores?game=&seed=&verified=&limit=':
           'leaderboard (best first)',
         'POST /api/scores/:id/verify':
-          'verifier confirms a score { confirmedScore }',
+          'verifier (a different client than the claimant) confirms a score { confirmedScore }',
       },
     });
   }

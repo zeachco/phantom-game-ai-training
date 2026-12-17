@@ -458,6 +458,22 @@ test('verify marks a confirmed score as verified', async () => {
   expect(body.verifiedBy).toBe(VERIFIER);
 });
 
+test('verify rejects the claimant verifying their own score', async () => {
+  const id = await submitScore(100);
+  // submitScore posts as CLIENT, so verifying with CLIENT is self-verification.
+  const res = await handle(
+    jsonRequest(
+      'POST',
+      `/api/scores/${id}/verify`,
+      { confirmedScore: 100 },
+      { 'x-client-id': CLIENT },
+    ),
+  );
+  expect(res.status).toBe(403);
+  const stored = scores().docs.find((d) => d._id === id);
+  expect(stored?.verified).toBe(false);
+});
+
 test('verify answers 404 for an unknown score', async () => {
   const res = await handle(
     jsonRequest(
