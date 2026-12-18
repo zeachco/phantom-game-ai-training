@@ -9,6 +9,7 @@ import {
 import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
+import { brainStatsLines } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import {
   createCockpit,
@@ -31,7 +32,7 @@ import type { GroupActionsOptions } from '../../utilities/groupActions';
 import { brainKey } from '../../utilities/groupScores';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard } from '../../utilities/scoreBoard';
-import { trainerPanelScores } from '../../utilities/scoreRecords';
+import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
@@ -764,22 +765,9 @@ export default async (state: typeof defaultState) => {
     // live score of the current race is `scores.seed`, history is per seed.
     const groupKey = mixed ? 'mixed' : String(car.brainLayers);
     const group = race.groups.find((candidate) => candidate.key === groupKey);
-    const previousBest = group?.scores.history[String(race.seed)];
-    const best =
-      typeof previousBest === 'number' && previousBest > 0
-        ? Math.round(previousBest)
-        : '—';
-    const mutation =
-      network.mutationIndex === 0
-        ? 'Original model'
-        : `Mut ${(network.mutationFactor * 100).toFixed(4)}%`;
-    const lines = [
-      `Net ${network.id}`,
-      mutation,
-      `Score ${Math.round(network.score)}`,
-      `Best ${best}`,
-    ];
-    cockpit.setStats(lines);
+    cockpit.setStats(
+      brainStatsLines(network, bestOnSeed(group?.scores ?? null, race.seed)),
+    );
   }
 
   // A reload never loses more than the most recent promotions, and the

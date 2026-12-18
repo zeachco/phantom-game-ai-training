@@ -4,6 +4,7 @@ import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
 import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
+import { brainStatsLines } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import { createCockpit } from '../../utilities/cockpit';
 import { getColorScale } from '../../utilities/colors';
@@ -454,19 +455,9 @@ export default async (state: typeof defaultState) => {
   function updateBrainStats(network: NeuralNetwork, player: Player) {
     const groupKey = brainKey(network, player.brainLayers);
     const group = race.groups.find((candidate) => candidate.key === groupKey);
-    const best = bestOnSeed(group?.scores ?? null, race.seed);
-    const bestText = best === null ? '—' : String(Math.round(best));
-    const mutation =
-      network.mutationIndex === 0
-        ? 'Original model'
-        : `Mut ${(network.mutationFactor * 100).toFixed(4)}%`;
-    const lines = [
-      `Net ${network.id}`,
-      mutation,
-      `Score ${Math.round(network.score)}`,
-      `Best ${bestText}`,
-    ];
-    cockpit.setStats(lines);
+    cockpit.setStats(
+      brainStatsLines(network, bestOnSeed(group?.scores ?? null, race.seed)),
+    );
   }
 
   /** Fill the follow buttons with their running/dead state once per HUD tick. */

@@ -12,6 +12,7 @@ import type { SavedModel } from '../../ai/utils';
 import { initGameStorage, networkLevelSizes } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
+import { mutationLabel } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import { createCockpit } from '../../utilities/cockpit';
 import { getColorScale } from '../../utilities/colors';
@@ -721,10 +722,7 @@ export default async (state: typeof defaultState) => {
   function updateBrainStats(car: Car) {
     const brain = car.brain;
     const mixed = brain instanceof MixedNetwork;
-    const mutation =
-      brain.mutationIndex === 0
-        ? 'Original model'
-        : `Mut ${(brain.mutationFactor * 100).toFixed(4)}%`;
+    const mutation = mutationLabel(brain);
     const lines = [
       `${mixed ? '🧭 Mixed ' : ''}Net ${brain.levels.length}-${brain.version}`,
       `Idx ${brain.mutationIndex}`,

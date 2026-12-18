@@ -8,6 +8,7 @@ import {
 import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
+import { brainStatsLines } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import {
   createCockpit,
@@ -633,18 +634,12 @@ export default async (state: CaveState) => {
       const followedGroup = race.groups.find(
         (group) => group.key === brainKey(followed.brain, followed.brainLayers),
       );
-      const previousBest = bestOnSeed(followedGroup?.scores ?? null, race.seed);
-      const bestScore = previousBest === null ? '—' : Math.round(previousBest);
-      const mutation =
-        followed.brain.mutationIndex === 0
-          ? 'Original model'
-          : `Mut ${(followed.brain.mutationFactor * 100).toFixed(4)}%`;
-      cockpit.setStats([
-        `Net ${followed.brain.id}`,
-        mutation,
-        `Score ${Math.round(followed.brain.score)}`,
-        `Best ${bestScore}`,
-      ]);
+      cockpit.setStats(
+        brainStatsLines(
+          followed.brain,
+          bestOnSeed(followedGroup?.scores ?? null, race.seed),
+        ),
+      );
     }
   });
 

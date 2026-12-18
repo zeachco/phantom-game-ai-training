@@ -1,0 +1,33 @@
+import type { NeuralNetwork } from '../../ai/Network';
+
+/** The brain fields the followed-brain stats block reads. */
+type BrainStats = Pick<
+  NeuralNetwork,
+  'id' | 'mutationIndex' | 'mutationFactor' | 'score'
+>;
+
+/** The mutation readout every game shows: the original model before the
+ *  first mutation, then the mutation factor as a percentage. */
+export function mutationLabel(brain: BrainStats): string {
+  return brain.mutationIndex === 0
+    ? 'Original model'
+    : `Mut ${(brain.mutationFactor * 100).toFixed(4)}%`;
+}
+
+/** The shared followed-brain stats block: net id, mutation, score, and the
+ *  seed's best record when the game passes one (null renders an em dash;
+ *  omit the argument for games that show no best line). */
+export function brainStatsLines(
+  brain: BrainStats,
+  best?: number | null,
+): string[] {
+  const lines = [
+    `Net ${brain.id}`,
+    mutationLabel(brain),
+    `Score ${Math.round(brain.score)}`,
+  ];
+  if (best !== undefined) {
+    lines.push(`Best ${best === null ? '—' : String(Math.round(best))}`);
+  }
+  return lines;
+}
