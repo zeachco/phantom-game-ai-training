@@ -13,6 +13,10 @@ export const PER = LEN / SAMPLES;
 
 export const TWO_PI = Math.PI * 2;
 
+/** the angular step of the sampled ring: the mesh grid the rock vertices,
+ *  the wall extrusions and the nearest-triangle scans all share */
+export const WALL_ANGLE_STEP = TWO_PI / SIDES;
+
 /** wrap an angle into [0, 2PI) */
 export function wrapAngle(a: number) {
   return ((a % TWO_PI) + TWO_PI) % TWO_PI;
