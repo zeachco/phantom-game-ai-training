@@ -197,10 +197,6 @@ export default async (state: typeof defaultState) => {
     learningOnlyGroups.clear();
   };
 
-  // the group of the brain the visualizer is drawing; the "all" readouts
-  // report on it
-  let displayedGroup: number | 'mixed' | null = null;
-
   // group actions + trainer readouts, shown while a brain group is followed
   const groupActions: GroupActionsOptions = {
     game: 'highway',
@@ -234,7 +230,6 @@ export default async (state: typeof defaultState) => {
       if (target === undefined) return null;
       return championOf(target)?.score ?? null;
     },
-    displayedGroup: () => displayedGroup,
   };
 
   const legend = createLegend([
@@ -558,25 +553,7 @@ export default async (state: typeof defaultState) => {
       if (domUpdateDue) updateBrainStats(camTarget);
     }
 
-    const followed = camTarget?.brain;
-    if (panel.isOpen() && followed) {
-      displayedGroup =
-        followed instanceof MixedNetwork
-          ? 'mixed'
-          : (camTarget?.brainLayers ?? null);
-      // a distilling car shows its brain next to its teacher, with the live
-      // training error on the controls
-      neuralVisualizer.renderNetwork(
-        panel.network().ctx,
-        followed,
-        camTarget?.distill.teacher ?? null,
-        camTarget?.distill.distillErrors ?? null,
-      );
-    }
-    // the loss graph follows the student's distiller, null outside a run
-    panel.groupPanel.drawLossGraph(
-      camTarget?.distill.distiller?.lossHistory ?? null,
-    );
+    panel.syncFollowed(neuralVisualizer, camTarget);
     if (!state.playing) {
       carCtx.font = 'bold 24px Arial';
       carCtx.textBaseline = 'middle';

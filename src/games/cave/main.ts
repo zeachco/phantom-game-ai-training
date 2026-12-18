@@ -156,10 +156,6 @@ export default async (state: CaveState) => {
     },
   });
 
-  // the group of the brain the visualizer is drawing; the "all" readouts
-  // report on it
-  let displayedGroup: number | 'mixed' | null = null;
-
   // group actions + trainer readouts, shown while a brain group is followed
   const groupActions: GroupActionsOptions = {
     game: 'cave',
@@ -182,7 +178,6 @@ export default async (state: CaveState) => {
       race.setTrainFrom(v, target);
     },
     teacherScore: (v) => race.teacherScore(v),
-    displayedGroup: () => displayedGroup,
   };
 
   const legend = document.createElement('div');
@@ -559,23 +554,7 @@ export default async (state: CaveState) => {
     const visualized = followed.useAI
       ? followed
       : state.balls.find((ball) => ball.useAI && !ball.damaged);
-    if (visualized?.brain) {
-      displayedGroup =
-        visualized.brain instanceof MixedNetwork
-          ? 'mixed'
-          : visualized.brainLayers;
-    }
-    if (panel.isOpen() && visualized?.brain)
-      neuralVisualizer.renderNetwork(
-        panel.network().ctx,
-        visualized.brain,
-        visualized.distill.teacher,
-        visualized.distill.distillErrors,
-      );
-    // the loss graph follows the student's distiller, null outside a run
-    panel.groupPanel.drawLossGraph(
-      visualized?.distill.distiller?.lossHistory ?? null,
-    );
+    panel.syncFollowed(neuralVisualizer, visualized);
     if (now - lastHud > 50) {
       lastHud = now;
       updateFollowButtons();

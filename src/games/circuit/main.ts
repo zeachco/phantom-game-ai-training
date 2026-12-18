@@ -131,10 +131,6 @@ export default async (state: typeof defaultState) => {
   // it exists
   let race: CircuitRace;
 
-  // the group of the brain the visualizer is drawing; the "all" readouts
-  // report on it
-  let displayedGroup: number | 'mixed' | null = null;
-
   // group actions + trainer readouts, shown while a brain group is followed
   const groupActions: GroupActionsOptions = {
     game: 'circuit',
@@ -155,7 +151,6 @@ export default async (state: typeof defaultState) => {
       race?.setTrainFrom(v, target);
     },
     teacherScore: (v) => (race ? race.teacherScore(v) : null),
-    displayedGroup: () => displayedGroup,
   };
 
   const legend = createLegend([
@@ -628,24 +623,7 @@ export default async (state: typeof defaultState) => {
       carCtx.restore();
 
       const followed = camTarget?.brain;
-      if (panel.isOpen() && followed) {
-        displayedGroup =
-          followed instanceof MixedNetwork
-            ? 'mixed'
-            : (camTarget?.brainLayers ?? null);
-        // a distilling car shows its brain next to its teacher, with the live
-        // training error on the controls
-        neuralVisualizer.renderNetwork(
-          panel.network().ctx,
-          followed,
-          camTarget?.distill.teacher ?? null,
-          camTarget?.distill.distillErrors ?? null,
-        );
-      }
-      // the loss graph follows the student's distiller, null outside a run
-      panel.groupPanel.drawLossGraph(
-        camTarget?.distill.distiller?.lossHistory ?? null,
-      );
+      panel.syncFollowed(neuralVisualizer, camTarget);
       // The KeyS shortcut toggles the stats, now an inline DOM block in the cockpit.
       if (domUpdateDue) {
         const statsOn = neuralVisualizer.renderStats;

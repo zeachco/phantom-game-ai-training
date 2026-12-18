@@ -1,4 +1,3 @@
-import { MixedNetwork } from '../../ai/Mixed';
 import type { NeuralNetwork } from '../../ai/Network';
 import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
 import { initGameStorage } from '../../ai/utils';
@@ -73,10 +72,6 @@ export default async (state: typeof defaultState) => {
     },
   });
 
-  // the group of the brain the visualizer is drawing; the "all" readouts
-  // report on it
-  let displayedGroup: number | 'mixed' | null = null;
-
   // group actions + trainer readouts, shown while a brain group is followed
   const groupActions: GroupActionsOptions = {
     game: 'climb',
@@ -96,7 +91,6 @@ export default async (state: typeof defaultState) => {
       race.setTrainFrom(v, target);
     },
     teacherScore: (v) => race.teacherScore(v),
-    displayedGroup: () => displayedGroup,
   };
 
   const about = document.createElement('div');
@@ -421,23 +415,7 @@ export default async (state: typeof defaultState) => {
         cockpit.gauge?.set(budget / config.HEIGHT_BUDGET_FRAMES, budget);
       }
 
-      const followedBrain = followed?.brain;
-      if (followedBrain)
-        displayedGroup =
-          followedBrain instanceof MixedNetwork
-            ? 'mixed'
-            : (followed?.brainLayers ?? null);
-      if (panel.isOpen() && followedBrain)
-        neuralVisualizer.renderNetwork(
-          panel.network().ctx,
-          followedBrain,
-          followed?.distill.teacher ?? null,
-          followed?.distill.distillErrors ?? null,
-        );
-      // the loss graph follows the student's distiller, null outside a run
-      panel.groupPanel.drawLossGraph(
-        followed?.distill.distiller?.lossHistory ?? null,
-      );
+      panel.syncFollowed(neuralVisualizer, followed);
     },
     {
       maxFps: config.HUMAN_FPS_CAP,

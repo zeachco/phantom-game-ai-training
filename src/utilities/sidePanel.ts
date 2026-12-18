@@ -5,8 +5,13 @@
  *
  * The games pass their group-action callbacks and panel content, then drive
  * the follow state (onFollow), the button running/dead classes (setRunning)
- * and the canvas (network + their visualizer) from their own loop.
+ * and the brain preview (syncFollowed) from their own loop.
  */
+
+import type { DistillState } from '../ai/distill';
+import { MixedNetwork } from '../ai/Mixed';
+import type { NeuralNetwork } from '../ai/Network';
+import type { Visualizer } from '../ai/v2/Visualizer';
 import { layerColor } from './ai/colors';
 import { contrastText } from './colors';
 import {
@@ -24,6 +29,15 @@ import {
 
 /** a follow target: 0 is "all", 1-9 a brain layer, 'mixed' the mixed brain */
 type FollowValue = number | 'mixed';
+
+/** the panel's view of the followed entity: its brain, the layer the brain
+ *  belongs to, and the distillation state; every game's car, ball or player
+ *  carries the same three */
+export interface FollowedBrain {
+  brain?: NeuralNetwork | null;
+  brainLayers?: number | null;
+  distill?: DistillState | null;
+}
 
 /** the open panel takes that share of the screen, capped in width */
 const PANEL_RATIO = 0.75;
@@ -70,6 +84,17 @@ interface SidePanel {
   setRunning(running: Set<string>, anyAlive: boolean): void;
   /** the 4:3 brain preview, resized to fit its wrapper */
   network(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
+  /**
+   * Drives the panel from the followed entity, once per frame: records the
+   * group the "all" readouts report on, draws the brain next to its teacher
+   * with the live distill error while the panel is open, and refreshes the
+   * loss graph. Pass the followed car/ball/player, or null when nothing is
+   * followed.
+   */
+  syncFollowed(
+    visualizer: Visualizer,
+    followed: FollowedBrain | null | undefined,
+  ): void;
   /** the group-actions block, exposed for direct pokes */
   groupPanel: GroupActions;
 }
@@ -111,7 +136,14 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
   toggleBtn.setAttribute('title', 'F12 to toggle');
   toggleBtn.setAttribute('aria-label', 'Toggle models panel');
 
-  const groupPanel = createGroupActions(groupActions);
+  // the group of the brain the visualizer is drawing; the group-actions
+  // "all" readouts report on it through the getter below
+  let displayedGroup: number | 'mixed' | null = null;
+
+  const groupPanel = createGroupActions({
+    ...groupActions,
+    displayedGroup: () => displayedGroup,
+  });
 
   // ---- follow buttons
   const followKeys = document.createElement('div');
@@ -227,16 +259,39 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
     });
   };
 
+  const network = () => {
+    resizeCanvas(canvas, ctx, netWrap.clientWidth, netWrap.clientHeight);
+    return { canvas, ctx };
+  };
+
+  const syncFollowed = (
+    visualizer: Visualizer,
+    followed: FollowedBrain | null | undefined,
+  ) => {
+    const brain = followed?.brain ?? null;
+    if (brain !== null)
+      displayedGroup =
+        brain instanceof MixedNetwork
+          ? 'mixed'
+          : (followed?.brainLayers ?? null);
+    if (open && brain !== null)
+      visualizer.renderNetwork(
+        network().ctx,
+        brain,
+        followed?.distill?.teacher ?? null,
+        followed?.distill?.distillErrors ?? null,
+      );
+    groupPanel.drawLossGraph(followed?.distill?.distiller?.lossHistory ?? null);
+  };
+
   return {
     el,
     isOpen: () => open,
     panelWidth: () =>
       Math.round(Math.min(window.innerWidth * PANEL_RATIO, PANEL_MAX_WIDTH)),
     setRunning,
-    network: () => {
-      resizeCanvas(canvas, ctx, netWrap.clientWidth, netWrap.clientHeight);
-      return { canvas, ctx };
-    },
+    network,
+    syncFollowed,
     groupPanel,
   };
 }

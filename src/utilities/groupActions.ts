@@ -80,7 +80,8 @@ export interface GroupActionsOptions {
   /**
    * The group whose brain the visualizer is drawing right now, null when no
    * brain is shown. Only used while "all" is followed, to report on the model
-   * currently on screen instead of hiding the readouts.
+   * currently on screen instead of hiding the readouts. The side panel sets
+   * this from its syncFollowed state; games do not pass it.
    */
   displayedGroup?: () => number | 'mixed' | null;
 }
