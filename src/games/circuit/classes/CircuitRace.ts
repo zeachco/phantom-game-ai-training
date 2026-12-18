@@ -163,7 +163,7 @@ export class CircuitRace extends RaceBase<Car, typeof defaultState, Group> {
       'white',
       1,
     );
-    car.setColor(PLAYER_COLOR);
+    car.color = PLAYER_COLOR;
     this.state.human = car;
     this.state.cars.push(car);
     this.state.living++;

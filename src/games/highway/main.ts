@@ -460,7 +460,7 @@ export default async (state: typeof defaultState) => {
         }
         const brain = car.brain;
         if (brain instanceof MixedNetwork) {
-          car.setColor(mixedColor(brain));
+          car.color = mixedColor(brain);
         }
         if (car.y > ray.y || car.y > carRay.y) {
           car.damaged = true;

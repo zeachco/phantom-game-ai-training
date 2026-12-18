@@ -5,7 +5,7 @@ import {
   type OutputRanges,
 } from '../../../ai/Network';
 import { CTRL_COLORS } from '../../../ai/utils';
-import carImg from '../../../assets/car.png';
+import { CarSprite } from '../../../utilities/carSprite';
 import { getRandomColor } from '../../../utilities/colors';
 import { gameNow } from '../../../utilities/gameClock';
 import {
@@ -91,10 +91,10 @@ export class Car {
   ];
   /** bounding box of the polygon, refreshed with it */
   public aabb: AABB = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  /** the label never changes, so it is pre-rendered and blitted */
-  private labelCanvas: HTMLCanvasElement;
   public width = 30;
   public height = 50;
+  /** the sprite owns the car image, its colour mask and its label */
+  #sprite: CarSprite;
   /** index of the next checkpoint to claim, the gates go around in order */
   public nextCheckpoint = 0;
   /** set for one frame when the car claims the last gate and wraps to the start */
@@ -142,10 +142,6 @@ export class Car {
   public lastFinishDelta: number | null = null;
   /** consecutive simulation frames spent under CAR_STALL_SPEED, 0 while moving */
   private stallFrames = 0;
-  private img: HTMLImageElement;
-  private mask: HTMLCanvasElement;
-  /** color the mask currently holds, it is only repainted when that moves */
-  private maskColor = '';
   private va = 0;
   private brainInputs: number[] = [];
   /** previous frame's ray values, the one-frame sensor history block */
@@ -170,8 +166,8 @@ export class Car {
     public angle = 0,
     controlType = ControlType.DUMMY,
     public maxSpeed = config.CAR_MAX_SPEED,
-    public label = '',
-    public color = 'white',
+    label = '',
+    color = 'white',
     public brainLayers = 1,
     /** lets the caller swap in another kind of brain, like a mixed brain */
     public brainBuilder?: (
@@ -179,6 +175,7 @@ export class Car {
       outputCount: number,
     ) => NeuralNetwork,
   ) {
+    this.#sprite = new CarSprite(this.width, this.height, color, label);
     this.color = CTRL_COLORS[this.brainLayers] || getRandomColor();
     this.x = x;
     this.y = y;
@@ -214,51 +211,23 @@ export class Car {
         : new NeuralNetwork(inputCount, outputCount, brainLayers);
       this.distill.attach(this.brain, CIRCUIT_OUTPUT_RANGES);
     }
-
-    this.img = new Image();
-    this.img.src = carImg;
-
-    this.mask = document.createElement('canvas');
-    this.mask.width = this.width;
-    this.mask.height = this.height;
-
-    this.img.onload = () => this.#paintMask();
-
-    this.labelCanvas = document.createElement('canvas');
-    this.labelCanvas.width = this.width;
-    // the label straddles the sprite bottom (height - 22 in local space),
-    // past the sprite box, so the canvas grows 20px below it
-    this.labelCanvas.height = this.height + 20;
-    const labelCtx = this.labelCanvas.getContext('2d');
-    if (labelCtx) {
-      labelCtx.font = 'bold 11px serif';
-      labelCtx.textAlign = 'center';
-      labelCtx.textBaseline = 'middle';
-      labelCtx.fillStyle = 'rgba(0,0,0, 1)';
-      labelCtx.fillText(this.label, this.width * 0.5, this.height + 3);
-    }
   }
 
   /** the accent can move at runtime, a mixed brain blends the brains it uses */
-  setColor(color: string) {
-    if (color === this.color) return;
-    this.color = color;
-    this.#paintMask();
+  public get color(): string {
+    return this.#sprite.color;
   }
 
-  #paintMask() {
-    if (!this.img.complete || this.maskColor === this.color) return;
-    this.maskColor = this.color;
+  public set color(value: string) {
+    this.#sprite.setColor(value);
+  }
 
-    const maskCtx = this.mask.getContext('2d');
-    if (!maskCtx) return;
-    maskCtx.globalCompositeOperation = 'source-over';
-    maskCtx.clearRect(0, 0, this.width, this.height);
-    maskCtx.fillStyle = this.color;
-    maskCtx.fillRect(0, 0, this.width, this.height);
+  public get label(): string {
+    return this.#sprite.label;
+  }
 
-    maskCtx.globalCompositeOperation = 'destination-atop';
-    maskCtx.drawImage(this.img, 0, 0, this.width, this.height);
+  public set label(value: string) {
+    this.#sprite.setLabel(value);
   }
 
   update(obstacles: Obstacle[], circuit: Circuit) {
@@ -613,30 +582,7 @@ export class Car {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(-this.angle);
-    if (!this.damaged) {
-      ctx.drawImage(
-        this.mask,
-        -this.width * 0.5,
-        -this.height * 0.5,
-        this.width,
-        this.height,
-      );
-      ctx.globalCompositeOperation = 'multiply';
-    }
-    ctx.drawImage(
-      this.img,
-      -this.width * 0.5,
-      -this.height * 0.5,
-      this.width,
-      this.height,
-    );
-    ctx.drawImage(
-      this.labelCanvas,
-      -this.width * 0.5,
-      -this.height * 0.5,
-      this.width,
-      this.height + 20,
-    );
+    this.#sprite.draw(ctx, this.damaged);
     ctx.restore();
   }
 }

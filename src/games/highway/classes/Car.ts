@@ -4,7 +4,7 @@ import {
   NeuralNetwork,
   type OutputRanges,
 } from '../../../ai/Network';
-import carImg from '../../../assets/car.png';
+import { CarSprite } from '../../../utilities/carSprite';
 import { getRandomColor } from '../../../utilities/colors';
 import { gameNow } from '../../../utilities/gameClock';
 import {
@@ -61,10 +61,8 @@ export class Car {
   #brainInputs: number[] = [];
   public width = 30;
   public height = 50;
-  private img: HTMLImageElement;
-  private mask: HTMLCanvasElement;
-  /** color the mask currently holds, it is only repainted when that moves */
-  private maskColor = '';
+  /** the sprite owns the car image, its colour mask and its label */
+  #sprite: CarSprite;
   private va = 0;
   /** half diagonal and corner angle, both derived from the fixed size */
   private rad = Math.hypot(this.width, this.height) / 2;
@@ -75,8 +73,8 @@ export class Car {
     public y = 0,
     controlType = ControlType.DUMMY,
     public maxSpeed = config.CAR_MAX_SPEED,
-    public label = '',
-    public color = getRandomColor(),
+    label = '',
+    color = getRandomColor(),
     public brainLayers = 1,
     /** lets the caller swap in another kind of brain, like a mixed brain */
     public brainBuilder?: (
@@ -84,6 +82,8 @@ export class Car {
       outputCount: number,
     ) => NeuralNetwork,
   ) {
+    this.#sprite = new CarSprite(this.width, this.height, color, label);
+
     this.x = x;
     this.y = y;
 
@@ -108,37 +108,23 @@ export class Car {
         : new NeuralNetwork(inputCount, outputCount, brainLayers);
       this.distill.attach(this.brain, HIGHWAY_OUTPUT_RANGES);
     }
-
-    this.img = new Image();
-    this.img.src = carImg;
-
-    this.mask = document.createElement('canvas');
-    this.mask.width = this.width;
-    this.mask.height = this.height;
-
-    this.img.onload = () => this.#paintMask();
   }
 
   /** the accent can move at runtime, a mixed brain blends the brains it uses */
-  setColor(color: string) {
-    if (color === this.color) return;
-    this.color = color;
-    this.#paintMask();
+  public get color(): string {
+    return this.#sprite.color;
   }
 
-  #paintMask() {
-    if (!this.img.complete || this.maskColor === this.color) return;
-    this.maskColor = this.color;
+  public set color(value: string) {
+    this.#sprite.setColor(value);
+  }
 
-    const maskCtx = this.mask.getContext('2d');
-    if (!maskCtx) return;
-    maskCtx.globalCompositeOperation = 'source-over';
-    maskCtx.clearRect(0, 0, this.width, this.height);
-    maskCtx.fillStyle = this.color;
-    maskCtx.fillRect(0, 0, this.width, this.height);
+  public get label(): string {
+    return this.#sprite.label;
+  }
 
-    maskCtx.globalCompositeOperation = 'destination-atop';
-    maskCtx.drawImage(this.img, 0, 0, this.width, this.height);
+  public set label(value: string) {
+    this.#sprite.setLabel(value);
   }
 
   update(roadBorders: Vector[][], traffic: Car[], deathRays: DeathRay[]) {
@@ -243,28 +229,7 @@ export class Car {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(-this.angle);
-    if (!this.damaged) {
-      ctx.drawImage(
-        this.mask,
-        -this.width * 0.5,
-        -this.height * 0.5,
-        this.width,
-        this.height,
-      );
-      ctx.globalCompositeOperation = 'multiply';
-    }
-    ctx.drawImage(
-      this.img,
-      -this.width * 0.5,
-      -this.height * 0.5,
-      this.width,
-      this.height,
-    );
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 11px serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(0,0,0, 1)';
-    ctx.fillText(`${this.label}`, 0, this.height - 22);
+    this.#sprite.draw(ctx, this.damaged);
     ctx.restore();
   }
 }
