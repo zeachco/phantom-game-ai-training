@@ -3,22 +3,23 @@ import { mulberry32 } from '../../../utilities/math';
 import caveWallTextureUrl from '../assets/cave-wall.jpg';
 import obstacleRockTextureUrl from '../assets/obstacle-rock.jpg';
 import {
-  angleDistance,
   caveHash,
   LEN,
   PER,
   SAMPLES,
   SIDES,
   TWO_PI,
+  WALL_ANGLE_STEP,
   wrapAngle,
 } from './CaveGeometry';
 import { CaveTerrain, type FeatureCell } from './CaveTerrain';
+import { CaveWalls, type WallBounds } from './CaveWalls';
 import { config } from './Config';
 import { PathCheck } from './PathCheck';
-import { type WallContact, WallSolid } from './WallSolid';
+import type { WallContact } from './WallSolid';
 
 /** plain 3D point, no allocation churn in the query hot paths */
-interface Pt {
+export interface Pt {
   x: number;
   y: number;
   z: number;
@@ -48,23 +49,6 @@ interface ChunkData {
  *  56-unit tile along the tube stay close to square. */
 const TUBE_TILE = 56;
 const TUBE_TILES_AROUND = 10;
-/** obstacle photo: one world-space tile covers this many units */
-const WALL_TILE = 24;
-
-/** The obstacle slabs are built from shared collision vertices with hard
- *  edges and no usable UVs, so the rock photo is sampled on the three world
- *  planes and blended by the face normal. World space also keeps every slab
- *  from showing the same crop of the texture. */
-const WALL_TRIPLANAR_FRAGMENT = `
-	vec3 wallBlend = pow( abs( vWallNormal ), vec3( 4.0 ) );
-	wallBlend /= max( wallBlend.x + wallBlend.y + wallBlend.z, 1e-4 );
-	vec4 wallSample =
-		texture2D( map, vWallWorld.zy / ${WALL_TILE.toFixed(1)} ) * wallBlend.x +
-		texture2D( map, vWallWorld.xz / ${WALL_TILE.toFixed(1)} ) * wallBlend.y +
-		texture2D( map, vWallWorld.xy / ${WALL_TILE.toFixed(1)} ) * wallBlend.z;
-	diffuseColor *= wallSample;
-`;
-const WALL_ANGLE_STEP = TWO_PI / SIDES;
 
 /** Nearest rendered rock triangle and the corresponding cave coordinate. */
 export interface RadialHit {
@@ -80,25 +64,6 @@ export interface RadialHit {
   hx: number;
   hy: number;
   hz: number;
-}
-
-interface WallFace {
-  /** signed world distance, positive on the outside of the slab */
-  dist: number;
-  nx: number;
-  ny: number;
-  nz: number;
-}
-
-interface WallBounds {
-  front: number;
-  back: number;
-  topY: number;
-  top: number;
-  across: number;
-  halfAcross: number;
-  frontFace?: WallFace;
-  backFace?: WallFace;
 }
 
 /**
@@ -140,14 +105,11 @@ export class Cave {
   #scene: THREE.Scene;
   #material: THREE.MeshLambertMaterial;
   #rockTexture: THREE.Texture;
-  #obstacleTexture: THREE.Texture;
   #gateMaterial: THREE.MeshBasicMaterial;
-  /** scratch origin/direction for wallRayDistance, reused so a ray never allocates */
-  #rayOrigin = new THREE.Vector3();
-  #rayDirection = new THREE.Vector3();
   #coinGeometry: THREE.CylinderGeometry;
   #coinMaterial: THREE.MeshBasicMaterial;
-  #wallMaterial: THREE.MeshStandardMaterial;
+  /** the bronze obstacle slabs: geometry, contacts, rays and material */
+  #walls: CaveWalls;
 
   constructor(seed: number, scene: THREE.Scene) {
     this.seed = seed;
@@ -168,7 +130,10 @@ export class Cave {
     // the repeat reads as rock grain instead of a grid.
     this.#rockTexture = this.#loadTexture(caveWallTextureUrl);
     this.#rockTexture.rotation = Math.atan2(3, 4);
-    this.#obstacleTexture = this.#loadTexture(obstacleRockTextureUrl);
+    this.#walls = new CaveWalls(
+      this,
+      this.#loadTexture(obstacleRockTextureUrl),
+    );
     this.#material = new THREE.MeshLambertMaterial({
       color: new THREE.Color(config.CAVE_COLOR),
       map: this.#rockTexture,
@@ -189,36 +154,6 @@ export class Cave {
     this.#coinMaterial = new THREE.MeshBasicMaterial({
       color: new THREE.Color(config.CAVE_COIN_COLOR),
     });
-    this.#wallMaterial = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(...config.CAVE_WALL_COLOR),
-      map: this.#obstacleTexture,
-      emissive: 0x141414,
-      roughness: 0.95,
-      metalness: 0,
-      side: THREE.DoubleSide,
-    });
-    this.#wallMaterial.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nvarying vec3 vWallWorld;\nvarying vec3 vWallNormal;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\n\tvWallWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;',
-        )
-        .replace(
-          '#include <beginnormal_vertex>',
-          '#include <beginnormal_vertex>\n\tvWallNormal = normalize( mat3( modelMatrix ) * objectNormal );',
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nvarying vec3 vWallWorld;\nvarying vec3 vWallNormal;',
-        )
-        .replace('#include <map_fragment>', WALL_TRIPLANAR_FRAGMENT);
-    };
-
     this.#generateControl(0);
     this.#pathCheck.run(
       this,
@@ -352,18 +287,6 @@ export class Cave {
   #pathCheck = new PathCheck();
   #debugPathGroup: THREE.Group | null = null;
 
-  #wallHalfAngle(wall: NonNullable<FeatureCell['wall']>) {
-    return Math.min(wall.angleWidth * 1.5, Math.PI * 0.75);
-  }
-
-  #wallAngularHeight(wall: NonNullable<FeatureCell['wall']>, a: number) {
-    // Generated end columns sit exactly on this boundary. Roundoff must not
-    // collapse their extrusion and leave zero-area front/side triangles.
-    if (angleDistance(a, wall.angle) > this.#wallHalfAngle(wall) + 1e-10)
-      return 0;
-    return 1;
-  }
-
   /** Match the float32 center, frame and final vertices in #buildChunk. */
   #rockVertex(arc: number, angle: number) {
     const center = this.center(arc, { x: 0, y: 0, z: 0 });
@@ -390,8 +313,9 @@ export class Cave {
     };
   }
 
-  /** Interpolate the same triangles as the sampled rock mesh. */
-  #renderedSurface(s: number, a: number) {
+  /** Interpolate the same triangles as the sampled rock mesh. Public for the
+   *  wall layer, which extrudes the slabs from this exact surface. */
+  renderedSurface(s: number, a: number) {
     const along = s / PER;
     const around = wrapAngle(a) / WALL_ANGLE_STEP;
     const s0 = Math.floor(along) * PER;
@@ -419,110 +343,6 @@ export class Cave {
     };
   }
 
-  /** Extrude toward the centerline, then apply the tunnel's vertical scale. */
-  #wallDeck(wall: NonNullable<FeatureCell['wall']>, s: number, a: number) {
-    const base = this.#renderedSurface(s, a);
-    const center = this.center(s, { x: 0, y: 0, z: 0 });
-    const cut =
-      wall.height *
-      this.#terrain.terrainProgress(s) *
-      this.#wallAngularHeight(wall, a);
-    const scale =
-      cut /
-      Math.max(
-        1,
-        Math.hypot(base.x - center.x, base.y - center.y, base.z - center.z),
-      );
-    return {
-      x: base.x + (center.x - base.x) * scale,
-      y: (base.y + (center.y - base.y) * scale) * config.CAVE_VERTICAL_SCALE,
-      z: base.z + (center.z - base.z) * scale,
-    };
-  }
-
-  #wallTopY(wall: NonNullable<FeatureCell['wall']>, s: number, a: number) {
-    return this.#wallDeck(wall, s, a).y;
-  }
-
-  /** Use the exact end-face vertices for rendering and world-space contact. */
-  #wallFaces = new Map<number, Float32Array>();
-
-  #wallFacePositions(wall: NonNullable<FeatureCell['wall']>, s: number) {
-    const cached = this.#wallFaces.get(s);
-    if (cached) return cached;
-    const halfAngle = this.#wallHalfAngle(wall);
-    const start = wall.angle - halfAngle,
-      end = wall.angle + halfAngle;
-    const angles = [start];
-    for (
-      let a = (Math.floor(start / WALL_ANGLE_STEP) + 1) * WALL_ANGLE_STEP;
-      a < end - 1e-7;
-      a += WALL_ANGLE_STEP
-    )
-      angles.push(a);
-    angles.push(end);
-    const positions = new Float32Array(angles.length * 6);
-    for (let j = 0; j < angles.length; j++) {
-      const a = angles[j];
-      const base = this.#renderedSurface(s, a);
-      const vertex = j * 6;
-      const deck = this.#wallDeck(wall, s, a);
-      positions[vertex] = base.x;
-      positions[vertex + 3] = deck.x;
-      positions[vertex + 1] = base.y * config.CAVE_VERTICAL_SCALE;
-      positions[vertex + 4] = deck.y;
-      positions[vertex + 2] = base.z;
-      positions[vertex + 5] = deck.z;
-    }
-    this.#wallFaces.set(s, positions);
-    return positions;
-  }
-
-  #wallSolids = new Map<number, WallSolid>();
-
-  #wallSolid(wall: NonNullable<FeatureCell['wall']>) {
-    const cached = this.#wallSolids.get(wall.centerS);
-    if (cached) return cached;
-    const back = wall.centerS + wall.halfLen * 2;
-    const arcs = [wall.centerS];
-    for (
-      let s = (Math.floor(wall.centerS / PER) + 1) * PER;
-      s < back - 1e-7;
-      s += PER
-    )
-      arcs.push(s);
-    arcs.push(back);
-    const rows = arcs.map((s) => this.#wallFacePositions(wall, s));
-    const tangent = this.tangent(wall.centerS, { x: 0, y: 0, z: 0 });
-    const solid = new WallSolid(
-      rows,
-      new THREE.Vector3(
-        tangent.x,
-        tangent.y * config.CAVE_VERTICAL_SCALE,
-        tangent.z,
-      ),
-    );
-    this.#wallSolids.set(wall.centerS, solid);
-    return solid;
-  }
-
-  /** Distance to the wall's front or back face, or null when the slab has
-   *  no such face. Callers keep the field optional, so a missing face
-   *  degrades to "no face info" instead of crashing the physics step. */
-  #wallFaceDistance(
-    wall: NonNullable<FeatureCell['wall']>,
-    point: Pt,
-    direction: number,
-  ): WallFace | null {
-    return this.#wallSolid(wall).contact(
-      point.x,
-      point.y,
-      point.z,
-      Infinity,
-      direction < 0 ? 'front' : 'back',
-    );
-  }
-
   /** Exact sphere contact with the triangles used to draw the bronze slabs. */
   public wallContact(
     x: number,
@@ -531,77 +351,19 @@ export class Cave {
     radius: number,
     s: number,
   ): WallContact | null {
-    const cell = Math.floor(s / config.CAVE_FEATURE_CELL);
-    let best: WallContact | null = null;
-    for (let i = cell - 1; i <= cell + 1; i++) {
-      const wall = this.#terrain.featureCell(i).wall;
-      if (
-        !wall ||
-        s < wall.centerS - 30 ||
-        s > wall.centerS + wall.halfLen * 2 + 30
-      )
-        continue;
-      const hit = this.#wallSolid(wall).contact(x, y, z, radius);
-      if (hit && hit.dist < radius && (!best || hit.dist < best.dist))
-        best = hit;
-    }
-    return best;
+    return this.#walls.wallContact(x, y, z, radius, s);
   }
 
   /** Footprint and end-face distances for diagnostics. Gameplay uses the
    *  closed triangle solid so banks and ceilings need no floor assumptions. */
   public wallAt(s: number, a: number, point?: Pt): WallBounds | null {
-    if (this.#terrain.terrainProgress(s) <= 0) return null;
-    const cellIndex = Math.floor(s / config.CAVE_FEATURE_CELL);
-    let best: WallBounds | null = null;
-    let bestDistance = Infinity;
-    for (let i = cellIndex - 1; i <= cellIndex + 1; i++) {
-      const wall = this.#terrain.featureCell(i).wall;
-      if (!wall) continue;
-      const back = wall.centerS + wall.halfLen * 2;
-      // near enough for the swept front barrier or the solid body
-      if (s < wall.centerS - 30 || s > back + 30) continue;
-      const distance = Math.abs(s - (wall.centerS + back) / 2);
-      if (distance >= bestDistance) continue;
-      bestDistance = distance;
-      const radius = this.radius(s, a);
-      let da = a - wall.angle;
-      da = wrapAngle(da + Math.PI) - Math.PI;
-      best = {
-        front: wall.centerS,
-        back,
-        topY: this.#wallTopY(wall, s, a),
-        top:
-          wall.height *
-          this.#terrain.terrainProgress(s) *
-          this.#wallAngularHeight(wall, a) *
-          config.CAVE_VERTICAL_SCALE,
-        across: da * radius,
-        halfAcross: this.#wallHalfAngle(wall) * radius,
-        ...(point
-          ? {
-              frontFace: this.#wallFaceDistance(wall, point, -1) ?? undefined,
-              backFace: this.#wallFaceDistance(wall, point, 1) ?? undefined,
-            }
-          : {}),
-      };
-    }
-    return best;
+    return this.#walls.wallAt(s, a, point);
   }
 
   /** Top of the visible raised wall strip at the current arc/angle, or null
    *  outside its footprint. Ball collision uses this same surface as mesh. */
   public wallSurfaceAt(s: number, a: number): number | null {
-    if (this.#terrain.terrainProgress(s) <= 0) return null;
-    const cellIndex = Math.floor(s / config.CAVE_FEATURE_CELL);
-    for (let i = cellIndex - 1; i <= cellIndex + 1; i++) {
-      const wall = this.#terrain.featureCell(i).wall;
-      if (!wall) continue;
-      if (s < wall.centerS || s > wall.centerS + wall.halfLen * 2) continue;
-      if (this.#wallAngularHeight(wall, a) === 0) continue;
-      return this.#wallTopY(wall, s, a);
-    }
-    return null;
+    return this.#walls.wallSurfaceAt(s, a);
   }
 
   /** Distance along a ray at which it first enters a wall slab body, or -1.
@@ -617,29 +379,7 @@ export class Cave {
     maxLen: number,
     sHint: number,
   ): number {
-    const origin = this.#rayOrigin.set(ox, oy, oz);
-    const direction = this.#rayDirection.set(dx, dy, dz).normalize();
-    const first =
-      Math.floor(Math.max(0, sHint - maxLen * 2) / config.CAVE_FEATURE_CELL) -
-      1;
-    const last =
-      Math.floor((sHint + maxLen * 2) / config.CAVE_FEATURE_CELL) + 1;
-    let nearest = maxLen;
-    let found = false;
-    for (let i = first; i <= last; i++) {
-      const wall = this.#terrain.featureCell(i).wall;
-      if (!wall || wall.centerS < this.#controlOffset * LEN) continue;
-      const distance = this.#wallSolid(wall).rayDistance(
-        origin,
-        direction,
-        nearest,
-      );
-      if (distance >= 0) {
-        nearest = distance;
-        found = true;
-      }
-    }
-    return found ? nearest : -1;
+    return this.#walls.wallRayDistance(ox, oy, oz, dx, dy, dz, maxLen, sHint);
   }
 
   /** centerline point at arc s, into out */
@@ -1112,10 +852,10 @@ export class Cave {
       this.#material,
       this.#gateMaterial,
       this.#coinMaterial,
-      this.#wallMaterial,
     ]) {
       material.wireframe = enabled;
     }
+    this.#walls.setWireframe(enabled);
   }
 
   // ---------------------------------------------------------------------
@@ -1132,6 +872,17 @@ export class Cave {
   /** Deterministic descriptor of one terrain feature cell. */
   featureCell(index: number): FeatureCell {
     return this.#terrain.featureCell(index);
+  }
+
+  /** 0..1 depth factor of the terrain at arc s, public for the wall layer. */
+  terrainProgress(s: number): number {
+    return this.#terrain.terrainProgress(s);
+  }
+
+  /** the first retained control chunk as an arc position: nothing behind it
+   *  may be queried, the wall rays skip those slabs */
+  firstRetainedS(): number {
+    return this.#controlOffset * LEN;
   }
 
   /** The depth factor, public for the HUD and the tests. */
@@ -1178,14 +929,7 @@ export class Cave {
         this.#rockRings.delete(row);
     }
     this.#terrain.pruneCaches(minChunk, maxChunk);
-    for (const s of this.#wallFaces.keys()) {
-      if (s < (minChunk - 1) * LEN || s > (maxChunk + 2) * LEN)
-        this.#wallFaces.delete(s);
-    }
-    for (const s of this.#wallSolids.keys()) {
-      if (s < (minChunk - 1) * LEN || s > (maxChunk + 2) * LEN)
-        this.#wallSolids.delete(s);
-    }
+    this.#walls.pruneCaches(minChunk, maxChunk);
     // the control line only needs to reach one chunk past the meshed range,
     // trim what fell behind, the remaining control points are absolute
     while (this.#controlOffset < minChunk && this.#control.length > 1) {
@@ -1376,14 +1120,7 @@ export class Cave {
       const feature = this.#terrain.featureCell(c);
       const wall = feature.wall;
       if (wall && Math.floor(wall.centerS / LEN) === index) {
-        const solid = this.#wallSolid(wall);
-        const mesh = new THREE.Mesh(solid.geometry(), this.#wallMaterial);
-        // slabs cast and receive the ball torch's shadows
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        mesh.userData.wallFront = wall.centerS;
-        mesh.userData.wallColumns = solid.columns;
-        mesh.frustumCulled = false;
+        const mesh = this.#walls.wallMesh(wall);
         this.#scene.add(mesh);
         walls.push(mesh);
       }
@@ -1471,18 +1208,15 @@ export class Cave {
     this.#spawnControls.length = 0;
     this.#controlOffset = 0;
     this.#terrain.clearFeatureCells();
-    this.#wallFaces.clear();
-    this.#wallSolids.clear();
+    this.#walls.dispose();
     this.#rockPatches.clear();
     this.#rockRings.clear();
     this.gateMeshes = new Array(config.GATES_PER_SEED).fill(null);
     this.#material.dispose();
     this.#rockTexture.dispose();
-    this.#obstacleTexture.dispose();
     this.#gateMaterial.dispose();
     this.#coinGeometry.dispose();
     this.#coinMaterial.dispose();
-    this.#wallMaterial.dispose();
   }
 }
 

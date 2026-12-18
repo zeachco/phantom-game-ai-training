@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Cave, Pt } from './Cave';
 import {
   angleDistance,
   LEN,
@@ -6,8 +7,7 @@ import {
   WALL_ANGLE_STEP,
   wrapAngle,
 } from './CaveGeometry';
-import { type Cave, type Pt } from './Cave';
-import { type FeatureCell } from './CaveTerrain';
+import type { FeatureCell } from './CaveTerrain';
 import { config } from './Config';
 import { type WallContact, WallSolid } from './WallSolid';
 
@@ -203,11 +203,7 @@ export class CaveWalls {
   /** Distance to the wall's front or back face, or null when the slab has
    *  no such face. Callers keep the field optional, so a missing face
    *  degrades to "no face info" instead of crashing the physics step. */
-  #wallFaceDistance(
-    wall: Wall,
-    point: Pt,
-    direction: number,
-  ): WallFace | null {
+  #wallFaceDistance(wall: Wall, point: Pt, direction: number): WallFace | null {
     return this.#wallSolid(wall).contact(
       point.x,
       point.y,
