@@ -1,16 +1,10 @@
 import type { Scene } from 'three';
-import { MixedNetwork } from '../../../ai/Mixed';
 import { type fileUtilities, PLAYER_COLOR } from '../../../ai/utils';
 import { gameNow } from '../../../utilities/gameClock';
 import { brainKey, type GroupBase } from '../../../utilities/groupScores';
 import { lerp } from '../../../utilities/math';
 import { RaceBase, type RaceProfile } from '../../../utilities/race/RaceBase';
-import {
-  isExplorerSlot,
-  type SlotPolicy,
-  slotMutation,
-  slotSource,
-} from '../../../utilities/race/slotPolicy';
+import type { SlotPolicy } from '../../../utilities/race/slotPolicy';
 import { studentLabel } from '../../../utilities/trainFrom';
 import { ControlType } from '../../../utilities/types';
 import { brainId, defaultState, type Group } from '../utilities';
@@ -47,6 +41,7 @@ const raceProfile: RaceProfile = {
   mixedEnabled: config.MIXED_ENABLED,
   mixedMinExperts: config.MIXED_MIN_EXPERTS,
   mixedHiddenNodes: config.MIXED_HIDDEN_NODES,
+  mixedResetChance: config.MIXED_RESET_CHANCE,
   mixedExpertsPerLayer: config.MIXED_EXPERTS_PER_LAYER,
 };
 
@@ -137,35 +132,11 @@ export class CaveRace extends RaceBase<Ball, typeof defaultState, Group> {
       studentLabel(brainId(group.layer, slot), group.distillRun),
       '',
       group.layer,
-      group.isMixed
-        ? (inputCount, outputCount) =>
-            new MixedNetwork(inputCount, outputCount, this.experts, {
-              hiddenNodes: config.MIXED_HIDDEN_NODES,
-              resetChance: config.MIXED_RESET_CHANCE,
-            })
-        : undefined,
+      this.mixedFactory(group),
       0,
       this.cave,
     );
-    const source = slotSource(group, slot, this.state.sortedModels, slotPolicy);
-    if (source && ball.brain) {
-      ball.brain.mutationIndex = slot;
-      ball.brain.mutationFactor = slotMutation(
-        group,
-        slot,
-        this.#maxMutation(),
-        slotPolicy,
-      );
-      try {
-        ball.brain.mutate(source.brain);
-      } catch {
-        // the saved brain no longer fits the current sensors: this ball keeps
-        // the constructor's random brain and starts fresh
-      }
-    } else if (isExplorerSlot(group, slot, slotPolicy) && ball.brain) {
-      ball.brain.mutationIndex = slot;
-      ball.brain.mutationFactor = 1;
-    }
+    this.applySlotBrain(ball, group, slot, slotPolicy, this.#maxMutation());
     return ball;
   }
 

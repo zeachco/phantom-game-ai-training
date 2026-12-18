@@ -22,6 +22,12 @@ import {
   withTrainedBrain,
 } from '../trainFrom';
 import { expertLibraryShape, refreshExperts } from './expertLibrary';
+import {
+  isExplorerSlot,
+  type SlotPolicy,
+  slotMutation,
+  slotSource,
+} from './slotPolicy';
 
 /** the model io every game wires up from ai/utils' fileUtilities */
 type ModelIo = ReturnType<typeof fileUtilities>;
@@ -61,6 +67,8 @@ export interface RaceProfile {
   mixedEnabled: boolean;
   mixedMinExperts: number;
   mixedHiddenNodes: number;
+  /** chance a mixed brain re-routes to a random expert on reset */
+  mixedResetChance: number;
   mixedExpertsPerLayer: number;
 }
 
@@ -317,6 +325,56 @@ export abstract class RaceBase<
     this.entities.push(...group.pool);
     this.state.living += group.pool.length - oldLiving;
     this.sortedEntities = this.entities.slice();
+  }
+
+  /**
+   * The mixed expert factory a group's entities are built with: a selector
+   * over the live expert library, or undefined for a regular group (the
+   * entity constructor then builds a plain brain).
+   */
+  protected mixedFactory(
+    group: TGroup,
+  ): ((inputCount: number, outputCount: number) => NeuralNetwork) | undefined {
+    if (!group.isMixed) return undefined;
+    const { mixedHiddenNodes, mixedResetChance } = this.profile;
+    return (inputCount, outputCount) =>
+      new MixedNetwork(inputCount, outputCount, this.experts, {
+        hiddenNodes: mixedHiddenNodes,
+        resetChance: mixedResetChance,
+      });
+  }
+
+  /**
+   * Wire one spawned entity's brain to the group's slot policy: mutate from
+   * the slot's source brain at the slot's mutation factor, or keep the
+   * constructor's random brain for an explorer slot. A saved brain that no
+   * longer fits the current sensors leaves the entity on its random brain.
+   */
+  protected applySlotBrain(
+    entity: TEntity,
+    group: TGroup,
+    slot: number,
+    policy: SlotPolicy<TGroup>,
+    maxMutation: number,
+  ): void {
+    const brain = entity.brain;
+    if (!brain) return;
+    const source = slotSource(group, slot, this.state.sortedModels, policy);
+    if (source) {
+      brain.mutationIndex = slot;
+      brain.mutationFactor = slotMutation(group, slot, maxMutation, policy);
+      try {
+        brain.mutate(source.brain);
+      } catch {
+        // the saved brain no longer fits the current sensors: the entity
+        // keeps the constructor's random brain and starts fresh
+      }
+    } else if (isExplorerSlot(group, slot, policy)) {
+      // explorers keep the constructor's random brain: nothing to mutate
+      // from, the factor records the full re-roll in the HUD stats
+      brain.mutationIndex = slot;
+      brain.mutationFactor = 1;
+    }
   }
 
   protected promote(group: TGroup, entity: TEntity): void {

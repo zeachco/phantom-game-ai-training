@@ -1,15 +1,9 @@
-import { MixedNetwork } from '../../../ai/Mixed';
 import { type fileUtilities, PLAYER_COLOR } from '../../../ai/utils';
 import { layerColor, MIXED_COLOR } from '../../../utilities/ai/colors';
 import type { GroupBase } from '../../../utilities/groupScores';
 import { lerp } from '../../../utilities/math';
 import { RaceBase, type RaceProfile } from '../../../utilities/race/RaceBase';
-import {
-  isExplorerSlot,
-  type SlotPolicy,
-  slotMutation,
-  slotSource,
-} from '../../../utilities/race/slotPolicy';
+import type { SlotPolicy } from '../../../utilities/race/slotPolicy';
 import { studentLabel } from '../../../utilities/trainFrom';
 import { ControlType } from '../../../utilities/types';
 import { brainId, defaultState, type Group } from '../utilities';
@@ -45,6 +39,7 @@ const raceProfile: RaceProfile = {
   mixedEnabled: config.MIXED_ENABLED,
   mixedMinExperts: config.MIXED_MIN_EXPERTS,
   mixedHiddenNodes: config.MIXED_HIDDEN_NODES,
+  mixedResetChance: config.MIXED_RESET_CHANCE,
   mixedExpertsPerLayer: config.MIXED_EXPERTS_PER_LAYER,
 };
 
@@ -112,38 +107,12 @@ export class ClimbRace extends RaceBase<Player, typeof defaultState, Group> {
       studentLabel(brainId(group.layer, slot), group.distillRun),
       '',
       group.layer,
-      group.isMixed
-        ? (inputCount, outputCount) =>
-            new MixedNetwork(inputCount, outputCount, this.experts, {
-              hiddenNodes: config.MIXED_HIDDEN_NODES,
-              resetChance: config.MIXED_RESET_CHANCE,
-            })
-        : undefined,
+      this.mixedFactory(group),
     );
     player.color = group.isMixed
       ? MIXED_COLOR
       : layerColor(group.layer, config.MAX_NETWORK_LAYERS);
-    const source = slotSource(group, slot, this.state.sortedModels, slotPolicy);
-    if (source && player.brain) {
-      player.brain.mutationIndex = slot;
-      player.brain.mutationFactor = slotMutation(
-        group,
-        slot,
-        this.#maxMutation(),
-        slotPolicy,
-      );
-      try {
-        player.brain.mutate(source.brain);
-      } catch {
-        // the saved brain no longer fits the current sensors: this player keeps
-        // the constructor's random brain and starts fresh
-      }
-    } else if (isExplorerSlot(group, slot, slotPolicy) && player.brain) {
-      // explorers keep the constructor's random brain: nothing to mutate
-      // from, the factor records the full re-roll in the HUD stats
-      player.brain.mutationIndex = slot;
-      player.brain.mutationFactor = 1;
-    }
+    this.applySlotBrain(player, group, slot, slotPolicy, this.#maxMutation());
     return player;
   }
 
