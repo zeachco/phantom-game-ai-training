@@ -13,7 +13,7 @@ import {
   type ScoreDoc,
 } from './db.ts';
 import { bestModelPerVariantPipeline, MODEL_RANK_SORT } from './modelsQuery.ts';
-import { GAMES, isGame, isSavedModel, isUuid } from './validate.ts';
+import { GAMES, type Game, isGame, isSavedModel, isUuid } from './validate.ts';
 
 // instanceof is unreliable here: Bun can load two copies of the mongodb
 // package, so the thrown driver error does not match the imported classes.
@@ -167,79 +167,92 @@ async function touchClient(req: Request, id: string): Promise<ClientDoc> {
   return doc;
 }
 
-async function handleModels(
-  req: Request,
-  url: URL,
-  body: Record<string, unknown>,
-): Promise<unknown> {
-  if (req.method === 'GET') {
-    const game = url.searchParams.get('game');
-    if (game !== null && !isGame(game)) {
-      throw badRequest(`game must be one of: ${GAMES.join(', ')}`);
-    }
-    const group = url.searchParams.get('group');
-    const limit = clampLimit(url.searchParams.get('limit'));
-    const all = url.searchParams.get('all') === '1';
-    const filter: Record<string, unknown> = {};
-    if (game) filter.game = game;
-    if (group) filter.group = group;
-    const db = await getDb();
-    if (all) {
-      // Full ranked list (debugging/admin): every doc, best first.
-      const models = await db
-        .collection<ModelDoc>('models')
-        .find(filter)
-        .sort(MODEL_RANK_SORT)
-        .limit(limit)
-        .toArray();
-      return { count: models.length, models };
-    }
-    // Best per variant: one doc per { game, group } (group encodes the neural
-    // architecture, e.g. "circuit_4" = 4 hidden layers), ranked by globalScore
-    // (backfilled on legacy docs, see scripts/migrate-models.ts).
-    const grouped = await db
-      .collection<ModelDoc>('models')
-      .aggregate(bestModelPerVariantPipeline(filter, limit))
-      .toArray();
-    const models = grouped.map((d) => (d as { doc: ModelDoc }).doc);
-    return { count: models.length, models };
-  }
-
-  if (req.method === 'DELETE') {
-    // Delete every stored model for one { game, group } pair so the group can
-    // start over (and re-upload) from scratch. Deleting is the most
-    // destructive call on the API, so the caller identifies itself like every
-    // other mutating endpoint, and the deletion is logged for audit.
-    const game = url.searchParams.get('game');
-    if (!isGame(game))
-      throw badRequest(`game must be one of: ${GAMES.join(', ')}`);
-    const group = (url.searchParams.get('group') ?? '').trim();
-    if (group.length === 0 || group.length > 64) {
-      throw badRequest(
-        'group is required (the storage key, e.g. "cave_5" or "circuit_mixed_2")',
-      );
-    }
-    const clientId = requireClientId(req, body);
-    const db = await getDb();
-    const result = await db
-      .collection<ModelDoc>('models')
-      .deleteMany({ game, group });
-    console.log(
-      `deleted ${result.deletedCount} model doc(s): game=${game} group=${group} by=${clientId}`,
-    );
-    return { deleted: result.deletedCount };
-  }
-
-  // POST: submit one or more weight configurations.
-  const game = body.game;
-  if (!isGame(game))
+function requireGame(value: unknown): Game {
+  if (!isGame(value))
     throw badRequest(`game must be one of: ${GAMES.join(', ')}`);
-  const group = typeof body.group === 'string' ? body.group.trim() : '';
-  if (group.length === 0 || group.length > 64) {
+  return value;
+}
+
+// GET filters treat game as optional, but a present-but-invalid value is
+// still a bad request.
+function optionalGameParam(raw: string | null): Game | null {
+  return raw === null ? null : requireGame(raw);
+}
+
+// The storage key for one brain group (e.g. "cave_5"). Both mutating model
+// endpoints validate it the same way, so the rule lives here once.
+const MAX_GROUP_LENGTH = 64;
+function requireGroup(raw: unknown): string {
+  const group = typeof raw === 'string' ? raw.trim() : '';
+  if (group.length === 0 || group.length > MAX_GROUP_LENGTH) {
     throw badRequest(
       'group is required (the storage key, e.g. "cave_5" or "circuit_mixed_2")',
     );
   }
+  return group;
+}
+
+// GET /api/models — best model per variant, or the full ranked list with
+// all=1 (debugging/admin).
+async function handleModelsGet(url: URL): Promise<unknown> {
+  const game = optionalGameParam(url.searchParams.get('game'));
+  const group = url.searchParams.get('group');
+  const limit = clampLimit(url.searchParams.get('limit'));
+  const all = url.searchParams.get('all') === '1';
+  const filter: Record<string, unknown> = {};
+  if (game) filter.game = game;
+  if (group) filter.group = group;
+  const db = await getDb();
+  if (all) {
+    // Full ranked list (debugging/admin): every doc, best first.
+    const models = await db
+      .collection<ModelDoc>('models')
+      .find(filter)
+      .sort(MODEL_RANK_SORT)
+      .limit(limit)
+      .toArray();
+    return { count: models.length, models };
+  }
+  // Best per variant: one doc per { game, group } (group encodes the neural
+  // architecture, e.g. "circuit_4" = 4 hidden layers), ranked by globalScore
+  // (backfilled on legacy docs, see scripts/migrate-models.ts).
+  const grouped = await db
+    .collection<ModelDoc>('models')
+    .aggregate(bestModelPerVariantPipeline(filter, limit))
+    .toArray();
+  const models = grouped.map((d) => (d as { doc: ModelDoc }).doc);
+  return { count: models.length, models };
+}
+
+// DELETE /api/models — delete every stored model for one { game, group }
+// pair so the group can start over (and re-upload) from scratch. Deleting is
+// the most destructive call on the API, so the caller identifies itself like
+// every other mutating endpoint, and the deletion is logged for audit.
+async function handleModelsDelete(
+  req: Request,
+  url: URL,
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  const game = requireGame(url.searchParams.get('game'));
+  const group = requireGroup(url.searchParams.get('group'));
+  const clientId = requireClientId(req, body);
+  const db = await getDb();
+  const result = await db
+    .collection<ModelDoc>('models')
+    .deleteMany({ game, group });
+  console.log(
+    `deleted ${result.deletedCount} model doc(s): game=${game} group=${group} by=${clientId}`,
+  );
+  return { deleted: result.deletedCount };
+}
+
+// POST /api/models — submit one or more weight configurations.
+async function handleModelsSubmit(
+  req: Request,
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  const game = requireGame(body.game);
+  const group = requireGroup(body.group);
   const clientId = requireClientId(req, body);
   const rawModels = Array.isArray(body.models) ? body.models : [body.model];
   if (rawModels.length > MAX_MODELS_PER_SUBMIT) {
@@ -301,10 +314,7 @@ async function handleScores(
   body: Record<string, unknown>,
 ): Promise<unknown> {
   if (req.method === 'GET') {
-    const game = url.searchParams.get('game');
-    if (game !== null && !isGame(game)) {
-      throw badRequest(`game must be one of: ${GAMES.join(', ')}`);
-    }
+    const game = optionalGameParam(url.searchParams.get('game'));
     const seed = url.searchParams.get('seed');
     const verifiedParam = url.searchParams.get('verified');
     const limit = clampLimit(url.searchParams.get('limit'));
@@ -325,9 +335,7 @@ async function handleScores(
 
   // POST: upload a score to compete. Stored unverified until a separate
   // verifying process confirms it (see POST /api/scores/:id/verify).
-  const game = body.game;
-  if (!isGame(game))
-    throw badRequest(`game must be one of: ${GAMES.join(', ')}`);
+  const game = requireGame(body.game);
   const score = body.score;
   if (typeof score !== 'number' || !Number.isFinite(score)) {
     throw badRequest('score must be a finite number');
@@ -505,14 +513,12 @@ async function route(req: Request): Promise<Response> {
     return json(doc ?? null);
   }
 
-  if (
-    path === '/api/models' &&
-    (method === 'GET' || method === 'POST' || method === 'DELETE')
-  ) {
-    return json(
-      await handleModels(req, url, body),
-      method === 'POST' ? 201 : 200,
-    );
+  if (path === '/api/models') {
+    if (method === 'GET') return json(await handleModelsGet(url));
+    if (method === 'POST')
+      return json(await handleModelsSubmit(req, body), 201);
+    if (method === 'DELETE')
+      return json(await handleModelsDelete(req, url, body));
   }
 
   if (path === '/api/scores' && (method === 'GET' || method === 'POST')) {
