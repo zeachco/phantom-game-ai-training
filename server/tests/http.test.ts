@@ -313,6 +313,22 @@ test('GET /api/models?all=1 returns every doc, best first', async () => {
   expect(body.models[1].globalScore).toBe(10);
 });
 
+test('GET /api/models hides the client id', async () => {
+  models().docs.push(modelDoc({ group: 'cave_5', globalScore: 10, score: 10 }));
+  const best = await handle(request('GET', '/api/models?game=cave'));
+  const bestBody = (await best.json()) as {
+    models: Record<string, unknown>[];
+  };
+  expect(bestBody.models).toHaveLength(1);
+  expect(bestBody.models[0]).not.toHaveProperty('clientId');
+
+  const all = await handle(request('GET', '/api/models?game=cave&all=1'));
+  const allBody = (await all.json()) as {
+    models: Record<string, unknown>[];
+  };
+  expect(allBody.models[0]).not.toHaveProperty('clientId');
+});
+
 test('GET /api/models rejects an unknown game', async () => {
   const res = await handle(request('GET', '/api/models?game=snake'));
   expect(res.status).toBe(400);
@@ -426,6 +442,20 @@ test('GET /api/scores ranks best first and applies the limit', async () => {
   expect(body.count).toBe(2);
   expect(body.scores[0].score).toBe(50);
   expect(body.scores[1].score).toBe(20);
+});
+
+test('GET /api/scores hides the client ids', async () => {
+  scores().docs.push(
+    scoreDoc({ score: 5, verified: true, verifiedBy: VERIFIER }),
+  );
+  const res = await handle(request('GET', '/api/scores?game=cave'));
+  const body = (await res.json()) as { scores: Record<string, unknown>[] };
+  expect(body.scores).toHaveLength(1);
+  expect(body.scores[0]).not.toHaveProperty('clientId');
+  expect(body.scores[0]).not.toHaveProperty('verifiedBy');
+  // the rest of the doc is untouched
+  expect(body.scores[0].score).toBe(5);
+  expect(body.scores[0].verified).toBe(true);
 });
 
 test('GET /api/scores filters by the verified flag', async () => {

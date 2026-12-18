@@ -192,6 +192,20 @@ function requireGroup(raw: unknown): string {
   return group;
 }
 
+// Public listings never carry client ids: a client id identifies a browser,
+// and nothing on a leaderboard or a model list needs it (the verify route
+// hides the stored doc from its errors for the same reason). The POST
+// answers still return the doc to the client that submitted it.
+function publicModel(doc: ModelDoc): Omit<ModelDoc, 'clientId'> {
+  const { clientId: _clientId, ...rest } = doc;
+  return rest;
+}
+
+function publicScore(doc: ScoreDoc): Omit<ScoreDoc, 'clientId' | 'verifiedBy'> {
+  const { clientId: _clientId, verifiedBy: _verifiedBy, ...rest } = doc;
+  return rest;
+}
+
 // GET /api/models — best model per variant, or the full ranked list with
 // all=1 (debugging/admin).
 async function handleModelsGet(url: URL): Promise<unknown> {
@@ -211,7 +225,7 @@ async function handleModelsGet(url: URL): Promise<unknown> {
       .sort(MODEL_RANK_SORT)
       .limit(limit)
       .toArray();
-    return { count: models.length, models };
+    return { count: models.length, models: models.map(publicModel) };
   }
   // Best per variant: one doc per { game, group } (group encodes the neural
   // architecture, e.g. "circuit_4" = 4 hidden layers), ranked by globalScore
@@ -220,7 +234,7 @@ async function handleModelsGet(url: URL): Promise<unknown> {
     .collection<ModelDoc>('models')
     .aggregate(bestModelPerVariantPipeline(filter, limit))
     .toArray();
-  const models = grouped.map((d) => (d as { doc: ModelDoc }).doc);
+  const models = grouped.map((d) => publicModel((d as { doc: ModelDoc }).doc));
   return { count: models.length, models };
 }
 
@@ -326,7 +340,7 @@ async function handleScoresGet(url: URL): Promise<unknown> {
     .sort({ score: -1 })
     .limit(limit)
     .toArray();
-  return { count: scores.length, scores };
+  return { count: scores.length, scores: scores.map(publicScore) };
 }
 
 // POST /api/scores — upload a score to compete. Stored unverified until a

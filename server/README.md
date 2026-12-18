@@ -59,6 +59,11 @@ All responses are JSON. `POST` bodies are JSON; the client id is read from the
 
 `game` is one of `highway | circuit | cave | climb`.
 
+The two list endpoints (`GET /api/models`, `GET /api/scores`) omit client
+ids (`clientId`, `verifiedBy`): a client id identifies a browser, and a
+public list does not need it. The `POST` answers still return the doc to
+the client that submitted it.
+
 ### Verification flow
 
 1. A client submits weights (`POST /api/models`) and later a score
