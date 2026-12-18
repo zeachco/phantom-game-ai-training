@@ -4,7 +4,6 @@
 // same shape from one place. The same seed always yields the same cave.
 
 import { clamp, mulberry32 } from '../../../utilities/math';
-import { config } from './Config';
 import {
   angleDistance,
   caveHash,
@@ -15,6 +14,7 @@ import {
   TWO_PI,
   wrapAngle,
 } from './CaveGeometry';
+import { config } from './Config';
 
 /** one deterministic terrain feature cell: how rough the stretch is and which
  *  structures sit on it. Cached per cell so the radius hot path only reads
@@ -108,8 +108,7 @@ export class CaveTerrain {
         this.difficulty;
     this.rampChance =
       config.CAVE_RAMP_CHANCE +
-      (config.CAVE_RAMP_CHANCE_MAX - config.CAVE_RAMP_CHANCE) *
-        this.difficulty;
+      (config.CAVE_RAMP_CHANCE_MAX - config.CAVE_RAMP_CHANCE) * this.difficulty;
 
     const rng = mulberry32(seed >>> 0);
     for (let k = 0; k < config.CAVE_HARMONICS; k++) {
@@ -124,6 +123,31 @@ export class CaveTerrain {
       });
     }
     this.#noiseSalt = (seed ^ 0x51ab3f) >>> 0 || 1;
+  }
+
+  // ---------------------------------------------------------------------
+  // Cache trimming: the mesh window streams, so the caches shrink with it.
+  // ---------------------------------------------------------------------
+
+  /** Trim the cached floor profiles and feature cells to the meshed window
+   *  [minChunk, maxChunk]. Feature cells and mesh chunks have different
+   *  lengths: preserve the path-adjusted future cells and every cell that
+   *  can affect visible rock, because regenerating one would change the
+   *  collision terrain under existing meshes. */
+  pruneCaches(minChunk: number, maxChunk: number): void {
+    for (const index of this.#floorProfiles.keys()) {
+      if (index < minChunk - 1 || index > maxChunk + 1)
+        this.#floorProfiles.delete(index);
+    }
+    const minCell = Math.floor((minChunk * LEN) / config.CAVE_FEATURE_CELL) - 1;
+    for (const index of this.#featureCells.keys()) {
+      if (index < minCell) this.#featureCells.delete(index);
+    }
+  }
+
+  /** Drop every cached feature cell; the cave is disposed, never reused. */
+  clearFeatureCells(): void {
+    this.#featureCells.clear();
   }
 
   // ---------------------------------------------------------------------
@@ -391,8 +415,7 @@ export class CaveTerrain {
   /** the bump in 0..1, for the vertex shade */
   bumpNoise01(s: number, a: number) {
     const u = s / config.CAVE_BUMP_WAVE;
-    const v =
-      (((a < 0 ? a + TWO_PI : a) / TWO_PI) * NOISE_CELLS) % NOISE_CELLS;
+    const v = (((a < 0 ? a + TWO_PI : a) / TWO_PI) * NOISE_CELLS) % NOISE_CELLS;
     const u0 = Math.floor(u);
     const v0 = Math.floor(v);
     const fu = u - u0;
@@ -609,8 +632,7 @@ export class CaveTerrain {
       );
     }
     const wave =
-      config.CAVE_RADIUS +
-      (this.waveRadius(s) - config.CAVE_RADIUS) * waveKeep;
+      config.CAVE_RADIUS + (this.waveRadius(s) - config.CAVE_RADIUS) * waveKeep;
     const bump = this.#bump(s, a) * (1 - road) * (1 - band);
     const r =
       wave +

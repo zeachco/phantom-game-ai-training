@@ -424,7 +424,9 @@ export class Cave {
     const base = this.#renderedSurface(s, a);
     const center = this.center(s, { x: 0, y: 0, z: 0 });
     const cut =
-      wall.height * this.#terrain.terrainProgress(s) * this.#wallAngularHeight(wall, a);
+      wall.height *
+      this.#terrain.terrainProgress(s) *
+      this.#wallAngularHeight(wall, a);
     const scale =
       cut /
       Math.max(
@@ -1116,6 +1118,47 @@ export class Cave {
     }
   }
 
+  // ---------------------------------------------------------------------
+  // Query API: the terrain model lives in CaveTerrain; the cave re-exports
+  // the queries so the balls, the sensors, the path check and the tests keep
+  // one facade.
+  // ---------------------------------------------------------------------
+
+  /** Radius profile sampled by the rock mesh and analytic sensor rays. */
+  radius(s: number, a: number): number {
+    return this.#terrain.radius(s, a);
+  }
+
+  /** Deterministic descriptor of one terrain feature cell. */
+  featureCell(index: number): FeatureCell {
+    return this.#terrain.featureCell(index);
+  }
+
+  /** The depth factor, public for the HUD and the tests. */
+  depthAt(s: number): number {
+    return this.#terrain.depthAt(s);
+  }
+
+  /** 0..1 jump platform deck influence at (s, a), public for the brain. */
+  platformAt(s: number, a: number): number {
+    return this.#terrain.platformAt(s, a);
+  }
+
+  /** The coin whose footprint contains (s, a), or null. */
+  coinUnder(s: number, a: number): { key: number; influence: number } | null {
+    return this.#terrain.coinUnder(s, a);
+  }
+
+  /** 0..1 coin footprint influence at (s, a). */
+  coinAt(s: number, a: number): number {
+    return this.#terrain.coinAt(s, a);
+  }
+
+  /** Classify the cave surface at (s, a) for the sensors. */
+  surfaceKindAt(s: number, a: number): -1 | 0 | 1 {
+    return this.#terrain.surfaceKindAt(s, a);
+  }
+
   /** build or drop the chunk meshes so the window [minS, maxS] stays meshed */
   update(minS: number, maxS: number, dt = 1 / 60) {
     const minChunk = Math.max(0, Math.floor(minS / LEN));
@@ -1126,10 +1169,6 @@ export class Cave {
     for (const [i, chunk] of this.#chunks) {
       if (i < minChunk || i > maxChunk) this.#removeChunk(chunk);
     }
-    for (const index of this.#floorProfiles.keys()) {
-      if (index < minChunk - 1 || index > maxChunk + 1)
-        this.#floorProfiles.delete(index);
-    }
     for (const row of this.#rockPatches.keys()) {
       if (row < minChunk * SAMPLES || row > (maxChunk + 1) * SAMPLES)
         this.#rockPatches.delete(row);
@@ -1138,13 +1177,7 @@ export class Cave {
       if (row < minChunk * SAMPLES || row > (maxChunk + 1) * SAMPLES + 1)
         this.#rockRings.delete(row);
     }
-    // Feature cells and mesh chunks have different lengths. Preserve the
-    // path-adjusted future cells and every cell that can affect visible rock;
-    // regenerating them would change collision terrain under existing meshes.
-    const minCell = Math.floor((minChunk * LEN) / config.CAVE_FEATURE_CELL) - 1;
-    for (const index of this.#featureCells.keys()) {
-      if (index < minCell) this.#featureCells.delete(index);
-    }
+    this.#terrain.pruneCaches(minChunk, maxChunk);
     for (const s of this.#wallFaces.keys()) {
       if (s < (minChunk - 1) * LEN || s > (maxChunk + 2) * LEN)
         this.#wallFaces.delete(s);
@@ -1250,7 +1283,9 @@ export class Cave {
         // and a road lane reads lighter still so its surface stands out
         const road = this.#terrain.roadInfluence(s, a);
         const shade =
-          0.62 + 0.5 * this.#terrain.bumpNoise01(s, a) * (1 - road) + road * 0.22;
+          0.62 +
+          0.5 * this.#terrain.bumpNoise01(s, a) * (1 - road) +
+          road * 0.22;
         // Feature tint over the rock shade: coin footprints glow gold.
         let cr = shade;
         let cg = shade;
@@ -1310,7 +1345,12 @@ export class Cave {
       this.#frameFromTangent(t, n, b);
       const c = this.centerAt(gs, { x: 0, y: 0, z: 0 });
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(this.#terrain.waveRadius(gs) * 0.99, 1.1, 6, 48),
+        new THREE.TorusGeometry(
+          this.#terrain.waveRadius(gs) * 0.99,
+          1.1,
+          6,
+          48,
+        ),
         this.#gateMaterial,
       );
       const m = new THREE.Matrix4().makeBasis(
@@ -1430,7 +1470,7 @@ export class Cave {
     this.#control.length = 0;
     this.#spawnControls.length = 0;
     this.#controlOffset = 0;
-    this.#featureCells.clear();
+    this.#terrain.clearFeatureCells();
     this.#wallFaces.clear();
     this.#wallSolids.clear();
     this.#rockPatches.clear();
