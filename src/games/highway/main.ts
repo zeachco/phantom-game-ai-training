@@ -29,7 +29,6 @@ import { drawGamepadControls } from '../../utilities/driveIndicators';
 import { inFollowCategory, runningGroupKeys } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
-import { lerp } from '../../utilities/math';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard } from '../../utilities/scoreBoard';
 import { bestSavedModelScore } from '../../utilities/scoreRecords';
@@ -47,22 +46,18 @@ import { Car } from './classes/Car';
 import { config } from './classes/Config';
 import { DeathRay } from './classes/DeathRay';
 import { Road } from './classes/Road';
-import { defaultState, mixedColor, scoreEntries } from './utilities';
+import {
+  defaultState,
+  layerMutationTarget,
+  mixedColor,
+  mutationDivider,
+  scoreEntries,
+} from './utilities';
 
 const neuralVisualizer = new Visualizer(config);
 
 const checkHighwayModel = makeSubmitChecker('highway');
 const io = initGameStorage('highway', checkHighwayModel);
-
-/**
- * The mutation target shrinks for old saved brains: a brain at version 10 or
- * below mutates full-strength, an older one less, so a good brain is not
- * wrecked by its own students.
- */
-function mutationDivider(savedModel: SavedModel | undefined): number {
-  const version = savedModel?.version;
-  return (version !== undefined && version > 10 ? version : 10) / 10;
-}
 
 /**
  * The shared student-spawn loop, one car per slot: each brain is mutated
@@ -300,7 +295,6 @@ export default async (state: typeof defaultState) => {
       scores[0],
       scores[scores.length - 1],
     ];
-    const advantage = bestScore - worstScore;
 
     for (let l = 1; l <= config.MAX_NETWORK_LAYERS; l++) {
       const configuredCars = config.CARS_PER_LAYERS[l];
@@ -308,18 +302,17 @@ export default async (state: typeof defaultState) => {
 
       const savedModel = state.sortedModels[l]?.[0] ?? undefined;
 
-      const layerOriginScore = savedModel?.score || 0;
-      const scoreAdvantage = layerOriginScore - worstScore;
-      const scoreRatio = scoreAdvantage / advantage;
-
       const carsNbForThisLayer = Math.max(
         configuredCars,
         config.MIN_CARS_PER_LAYER,
       );
 
-      const mutationTarget =
-        lerp(config.MIN_MUTATION_LVL, config.MAX_MUTATION_LVL, 1 - scoreRatio) /
-        mutationDivider(savedModel);
+      const mutationTarget = layerMutationTarget(
+        savedModel?.score || 0,
+        bestScore,
+        worstScore,
+        savedModel,
+      );
 
       // a teacher-driven run needs a single student car, nothing more
       const distilling = isDistilling(l);

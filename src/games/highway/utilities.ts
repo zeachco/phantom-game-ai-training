@@ -1,13 +1,16 @@
 import { MIXED_KIND, type MixedNetwork } from '../../ai/Mixed';
-import type { ModelsByLayerCount } from '../../ai/utils';
+import type { ModelsByLayerCount, SavedModel } from '../../ai/utils';
 import {
   layerColor,
   MIXED_COLOR,
   mixedNetworkColor,
   savedMixedNetworkColor,
 } from '../../utilities/ai/colors';
-import type { ScoreBoardRow } from '../../utilities/scoreBoard';
-import { buildScoreBoardRows } from '../../utilities/scoreBoard';
+import { lerp } from '../../utilities/math';
+import {
+  buildScoreBoardRows,
+  type ScoreBoardRow,
+} from '../../utilities/scoreBoard';
 import type { Car } from './classes/Car';
 import { config } from './classes/Config';
 
@@ -39,6 +42,40 @@ function previousSave(
 
 export const mixedColor = (brain: MixedNetwork) =>
   mixedNetworkColor(brain, config.MAX_NETWORK_LAYERS, MIXED_COLOR);
+
+/**
+ * The mutation target shrinks for old saved brains: a brain at version 10 or
+ * below mutates full-strength, an older one less, so a good brain is not
+ * wrecked by its own students.
+ */
+export function mutationDivider(savedModel: SavedModel | undefined): number {
+  const version = savedModel?.version;
+  return (version !== undefined && version > 10 ? version : 10) / 10;
+}
+
+/**
+ * The mutation target one layer's students get: the rung the layer's score
+ * earns on the best-worst ladder, scaled down for an old saved brain
+ * (mutationDivider). The best group mutates the least (its brain is proven),
+ * the worst the most (it has nothing to lose).
+ *
+ * A tied field carries no relative information — every group is both best
+ * and worst — so the ratio falls back to 1, the best rung: a lone saved
+ * layer must not poison its own students with a NaN or infinite factor.
+ */
+export function layerMutationTarget(
+  layerScore: number,
+  bestScore: number,
+  worstScore: number,
+  savedModel: SavedModel | undefined,
+): number {
+  const advantage = bestScore - worstScore;
+  const ratio = advantage > 0 ? (layerScore - worstScore) / advantage : 1;
+  return (
+    lerp(config.MIN_MUTATION_LVL, config.MAX_MUTATION_LVL, 1 - ratio) /
+    mutationDivider(savedModel)
+  );
+}
 
 const modelColor = (model: ModelsByLayerCount[number]) =>
   isMixed(model)
