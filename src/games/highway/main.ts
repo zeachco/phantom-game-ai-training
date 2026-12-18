@@ -459,12 +459,17 @@ export default async (state: typeof defaultState) => {
           if (learningOnlyGroups.has(String(group))) keepTrainedBrain(car);
         }
       }
+    }
+    const domUpdateDue = shouldUpdateDom(now);
+    if (domUpdateDue) {
+      // why: only the throttled HUD reads the order, so the per-frame
+      // update never pays for the sort — the rule the other three games
+      // follow through RaceBase#refreshLeaderboard
       state.sortedCars = state.cars.sort(
         (a, b) => b.brain.score - a.brain.score,
       );
+      updateFollowButtons();
     }
-    const domUpdateDue = shouldUpdateDom(now);
-    if (domUpdateDue) updateFollowButtons();
 
     resizeCanvas(carCanvas, carCtx, carCanvas.width, window.innerHeight);
 
@@ -672,10 +677,18 @@ export default async (state: typeof defaultState) => {
   }
 
   function followedCar(): Car | undefined {
-    return (
-      state.sortedCars.find((car) => inFollowCategory(follow, car)) ??
-      state.sortedCars.find((car) => !car.damaged)
-    );
+    // the leaderboard sort runs on HUD ticks only, so the camera target
+    // resolves the leader with a single max-score scan
+    let leader: Car | undefined;
+    let survivor: Car | undefined;
+    for (const car of state.cars) {
+      if (inFollowCategory(follow, car)) {
+        if (!leader || car.brain.score > leader.brain.score) leader = car;
+      } else if (!car.damaged) {
+        if (!survivor || car.brain.score > survivor.brain.score) survivor = car;
+      }
+    }
+    return leader ?? survivor;
   }
 
   /** Rebuild the inline stats block of the followed car; the DOM is only
