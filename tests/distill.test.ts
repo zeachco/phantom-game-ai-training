@@ -1,22 +1,10 @@
 import { expect, test } from 'bun:test';
 import { Distiller, distillStep } from '../src/ai/distill';
 import { clampOutput, NeuralNetwork, teachingRate } from '../src/ai/Network';
-import { seededGenerator } from './testEnv';
+import { seededBrain, seededGenerator } from './testEnv';
 
 const random = seededGenerator(2024);
 const noise = (count: number) => new Array(count).fill(0).map(random);
-
-/** a brain with reproducible weights, so the test does not depend on the run */
-function brain(seed: number, inputs: number, outputs: number, levels: number) {
-  const net = new NeuralNetwork(inputs, outputs, levels);
-  const next = seededGenerator(seed);
-  for (const level of net.levels)
-    for (const row of level.weights)
-      for (let i = 0; i < row.length; i++)
-        // the games initialise weights in [-1, 1]
-        row[i] = 2 * next() - 1;
-  return net;
-}
 
 /** a teacher trajectory: consecutive frames barely move */
 function trajectory(count: number) {
@@ -44,13 +32,13 @@ function gap(student: NeuralNetwork, teacher: NeuralNetwork, count: number) {
 
 test('the teacher trajectory alone barely teaches, the probes do', () => {
   const count = 25;
-  const teacher = brain(11, count, 4, 4);
+  const teacher = seededBrain(11, count, 4, 4);
   const stream = trajectory(count);
-  const student = brain(13, count, 4, 4);
+  const student = seededBrain(13, count, 4, 4);
   const distiller = new Distiller(count);
 
   // what the live frames give on their own
-  const bare = brain(13, count, 4, 4);
+  const bare = seededBrain(13, count, 4, 4);
   const bareStart = gap(bare, teacher, count);
   for (let frame = 0; frame < 400; frame++) {
     const inputs = stream();

@@ -20,7 +20,12 @@ import {
   trainFromKey,
   withTrainedBrain,
 } from '../src/utilities/trainFrom';
-import { installLocalStorage, makeStorage, seededGenerator } from './testEnv';
+import {
+  installLocalStorage,
+  makeStorage,
+  seededBrain,
+  seededGenerator,
+} from './testEnv';
 
 /** Minimal localStorage so the train-from persistence can run headless. */
 function stubStorage() {
@@ -607,9 +612,11 @@ test('only the applied control range is learned, not the raw output', () => {
 
 test('a deep teacher is distilled through the clamped signal without diverging', () => {
   // 9 levels is the deepest the games build, and its raw outputs reach the
-  // hundreds: the old loss chased those and blew the weights up
-  const teacher = new NeuralNetwork(25, 4, 9);
-  const student = new NeuralNetwork(25, 4, 9);
+  // hundreds: the old loss chased those and blew the weights up. The brains
+  // are seeded: a plain random init sometimes drew a start the 4000 frames
+  // could not close half the gap from, and the test failed on luck.
+  const teacher = seededBrain(51, 25, 4, 9);
+  const student = seededBrain(53, 25, 4, 9);
   const random = seededGenerator(12345);
   const sample = () => new Array(25).fill(0).map(random);
 

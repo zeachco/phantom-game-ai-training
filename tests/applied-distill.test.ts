@@ -11,22 +11,7 @@ import {
   NeuralNetwork,
   type OutputRanges,
 } from '../src/ai/Network';
-import { seededGenerator } from './testEnv';
-
-/** a brain with reproducible weights, like the games initialise them */
-function brain(
-  seed: number,
-  inputs: number,
-  outputs: number,
-  levels: number,
-): NeuralNetwork {
-  const net = new NeuralNetwork(inputs, outputs, levels);
-  const next = seededGenerator(seed);
-  for (const level of net.levels)
-    for (const row of level.weights)
-      for (let i = 0; i < row.length; i++) row[i] = 2 * next() - 1;
-  return net;
-}
+import { seededBrain, seededGenerator } from './testEnv';
 
 /** representative circuit-like inputs: 19 rays x2, speed, vel delta, gate delta */
 function makeInput(random: () => number): number[] {
@@ -66,8 +51,8 @@ function s0(net: NeuralNetwork): number {
 }
 
 test('a student of a different depth distils a teacher with the same I/O', () => {
-  const teacher = brain(11, 41, 3, 4);
-  const student = brain(13, 41, 3, 9); // deeper than the teacher
+  const teacher = seededBrain(11, 41, 3, 4);
+  const student = seededBrain(13, 41, 3, 9); // deeper than the teacher
   const ranges: OutputRanges = [
     [-1, 1],
     [-1, 1],
@@ -96,8 +81,8 @@ test('a student of a different depth distils a teacher with the same I/O', () =>
 test('steering in [0, 1] trains in that box, negatives stay unapplied', () => {
   // climb: a negative steering answer simply does not steer, so the student
   // must learn the box the physics applies
-  const teacher = brain(21, 30, 3, 3);
-  const student = brain(23, 30, 3, 3);
+  const teacher = seededBrain(21, 30, 3, 3);
+  const student = seededBrain(23, 30, 3, 3);
   const ranges: OutputRanges = [
     [0, 1],
     [0, 1],
@@ -137,8 +122,8 @@ function makeInput30(random: () => number): number[] {
 }
 
 test('the live loss and per-output errors are read back from the distiller', () => {
-  const teacher = brain(31, 25, 4, 2);
-  const student = brain(33, 25, 4, 2);
+  const teacher = seededBrain(31, 25, 4, 2);
+  const student = seededBrain(33, 25, 4, 2);
   const distiller = new Distiller(25, 5, [
     [-1, 1],
     [-1, 1],
@@ -163,7 +148,7 @@ test('the live loss and per-output errors are read back from the distiller', () 
 });
 
 test('backprop reports which nodes it moved, on the student', () => {
-  const net = brain(41, 25, 4, 2);
+  const net = seededBrain(41, 25, 4, 2);
   expect(net.lastMutations).toBeNull();
   const random = seededGenerator(43);
   const inputs = new Array(25).fill(0).map(random);
