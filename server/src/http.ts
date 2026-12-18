@@ -308,33 +308,33 @@ async function handleModelsSubmit(
   return { created: docs.length, ids: Object.values(result.insertedIds) };
 }
 
-async function handleScores(
+// GET /api/scores — the leaderboard, best score first.
+async function handleScoresGet(url: URL): Promise<unknown> {
+  const game = optionalGameParam(url.searchParams.get('game'));
+  const seed = url.searchParams.get('seed');
+  const verifiedParam = url.searchParams.get('verified');
+  const limit = clampLimit(url.searchParams.get('limit'));
+  const filter: Record<string, unknown> = {};
+  if (game) filter.game = game;
+  if (seed) filter.seed = seed;
+  if (verifiedParam === 'true') filter.verified = true;
+  if (verifiedParam === 'false') filter.verified = false;
+  const db = await getDb();
+  const scores = await db
+    .collection<ScoreDoc>('scores')
+    .find(filter)
+    .sort({ score: -1 })
+    .limit(limit)
+    .toArray();
+  return { count: scores.length, scores };
+}
+
+// POST /api/scores — upload a score to compete. Stored unverified until a
+// separate verifying process confirms it (see POST /api/scores/:id/verify).
+async function handleScoresSubmit(
   req: Request,
-  url: URL,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  if (req.method === 'GET') {
-    const game = optionalGameParam(url.searchParams.get('game'));
-    const seed = url.searchParams.get('seed');
-    const verifiedParam = url.searchParams.get('verified');
-    const limit = clampLimit(url.searchParams.get('limit'));
-    const filter: Record<string, unknown> = {};
-    if (game) filter.game = game;
-    if (seed) filter.seed = seed;
-    if (verifiedParam === 'true') filter.verified = true;
-    if (verifiedParam === 'false') filter.verified = false;
-    const db = await getDb();
-    const scores = await db
-      .collection<ScoreDoc>('scores')
-      .find(filter)
-      .sort({ score: -1 })
-      .limit(limit)
-      .toArray();
-    return { count: scores.length, scores };
-  }
-
-  // POST: upload a score to compete. Stored unverified until a separate
-  // verifying process confirms it (see POST /api/scores/:id/verify).
   const game = requireGame(body.game);
   const score = body.score;
   if (typeof score !== 'number' || !Number.isFinite(score)) {
@@ -521,11 +521,10 @@ async function route(req: Request): Promise<Response> {
       return json(await handleModelsDelete(req, url, body));
   }
 
-  if (path === '/api/scores' && (method === 'GET' || method === 'POST')) {
-    return json(
-      await handleScores(req, url, body),
-      method === 'POST' ? 201 : 200,
-    );
+  if (path === '/api/scores') {
+    if (method === 'GET') return json(await handleScoresGet(url));
+    if (method === 'POST')
+      return json(await handleScoresSubmit(req, body), 201);
   }
 
   const verifyMatch = path.match(/^\/api\/scores\/([^/]+)\/verify$/);
