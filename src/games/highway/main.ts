@@ -26,9 +26,9 @@ import {
   resizeCanvas,
 } from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
+import { inFollowCategory, runningGroupKeys } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
-import { brainKey } from '../../utilities/groupScores';
 import { lerp } from '../../utilities/math';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard } from '../../utilities/scoreBoard';
@@ -672,24 +672,15 @@ export default async (state: typeof defaultState) => {
   /** car buttons stay filled with their car color while the category
    *  races, and turn to an outline once its last car is dead */
   function updateFollowButtons() {
-    const running = new Set<string>();
-    for (const car of state.cars) {
-      if (car.damaged) continue;
-      running.add(brainKey(car.brain, car.brainLayers));
-    }
-    panel.setRunning(running, state.living > 0);
+    panel.setRunning(
+      runningGroupKeys(state.cars, (car) => !car.damaged),
+      state.living > 0,
+    );
   }
 
   function followedCar(): Car | undefined {
-    const inCategory = (car: Car) =>
-      !car.damaged &&
-      (follow === 'mixed'
-        ? car.brain instanceof MixedNetwork
-        : follow > 0
-          ? car.brainLayers === follow && !(car.brain instanceof MixedNetwork)
-          : true);
     return (
-      state.sortedCars.find(inCategory) ??
+      state.sortedCars.find((car) => inFollowCategory(follow, car)) ??
       state.sortedCars.find((car) => !car.damaged)
     );
   }

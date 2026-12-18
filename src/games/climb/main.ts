@@ -17,6 +17,7 @@ import {
   resizeCanvas,
 } from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
+import { runningGroupKeys } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
 import { brainKey } from '../../utilities/groupScores';
@@ -440,12 +441,10 @@ export default async (state: typeof defaultState) => {
 
   /** Fill the follow buttons with their running/dead state once per HUD tick. */
   function updateFollowButtons() {
-    const running = new Set<string>();
-    for (const p of state.players) {
-      if (p.damaged || !p.useAI) continue;
-      running.add(brainKey(p.brain, p.brainLayers));
-    }
-    panel.setRunning(running, state.living > 0);
+    panel.setRunning(
+      runningGroupKeys(state.players, (p) => !p.damaged && p.useAI),
+      state.living > 0,
+    );
   }
 };
 

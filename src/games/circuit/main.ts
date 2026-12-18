@@ -27,9 +27,13 @@ import {
   resizeCanvas,
 } from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
+import {
+  FollowTarget,
+  inFollowCategory,
+  runningGroupKeys,
+} from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
-import { brainKey } from '../../utilities/groupScores';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard } from '../../utilities/scoreBoard';
 import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
@@ -87,13 +91,10 @@ export default async (state: typeof defaultState) => {
   // driving the human car takes the camera; it gives it back on a crash or
   // a manual follow change
   let humanFollow = false;
-  /** the AI car the camera currently tracks and when it took it; a new
-   *  leader only takes over past FOLLOW_SWITCH_SCORE_GAP or once
-   *  FOLLOW_SWITCH_MIN_MS have elapsed, so a close duel stops flickering */
-  let followTarget: Car | undefined;
-  let followTargetSince = 0;
-  const FOLLOW_SWITCH_SCORE_GAP = 5;
-  const FOLLOW_SWITCH_MIN_MS = 5_000;
+  /** the AI car the camera currently tracks; the switch hysteresis (a new
+   *  leader must be clearly ahead, or wait out the minimum hold) lives in
+   *  FollowTarget, so a close duel stops flickering */
+  const followTarget = new FollowTarget<Car>();
   /** keep the just-finished focus long enough for its timing row to be read */
   const FINISH_FOCUS_MS = 3_000;
   let humanDriving = false;
@@ -104,7 +105,7 @@ export default async (state: typeof defaultState) => {
     followForced = forced;
     humanFollow = false;
     // a manual change picks the category leader right away
-    followTarget = undefined;
+    followTarget.reset();
   };
 
   const resetBrainSaves = makeResetBrainSaves({
@@ -120,7 +121,7 @@ export default async (state: typeof defaultState) => {
       else {
         race.resetBrainGroup(value);
         camSet = false;
-        followTarget = undefined;
+        followTarget.reset();
         lastFollowed = undefined;
       }
     },
@@ -300,7 +301,7 @@ export default async (state: typeof defaultState) => {
   race = new CircuitRace(state, io, seed, {
     onReset: () => {
       camSet = false;
-      followTarget = undefined;
+      followTarget.reset();
       lastFollowed = undefined;
     },
     onHumanCrash: () => {
@@ -350,7 +351,6 @@ export default async (state: typeof defaultState) => {
   // the shared live scoreboard: a DOM board at the stage's left edge
   const scoreBoard = createScoreBoard();
   stage.appendChild(scoreBoard.el);
-  const runningCategories = new Set<string>();
   if (isDemo) {
     try {
       const written = await loadDefaultModels(true);
@@ -641,13 +641,10 @@ export default async (state: typeof defaultState) => {
   /** car buttons stay filled with their car color while the category
    *  races, and turn to an outline once its last car is dead */
   function updateFollowButtons() {
-    // one pass fills every category at once instead of one scan per button
-    runningCategories.clear();
-    for (const car of state.cars) {
-      if (car.damaged) continue;
-      runningCategories.add(brainKey(car.brain, car.brainLayers));
-    }
-    panel.setRunning(runningCategories, state.living > 0);
+    panel.setRunning(
+      runningGroupKeys(state.cars, (car) => !car.damaged),
+      state.living > 0,
+    );
   }
 
   function followedCar(): Car | undefined {
@@ -671,13 +668,7 @@ export default async (state: typeof defaultState) => {
     )
       return state.human;
     const inCategory = (car: Car) =>
-      !car.damaged &&
-      !car.finished &&
-      (follow === 'mixed'
-        ? car.brain instanceof MixedNetwork
-        : follow > 0
-          ? car.brainLayers === follow && !(car.brain instanceof MixedNetwork)
-          : true);
+      !car.finished && inFollowCategory(follow, car);
     // the leaderboard sort runs on HUD ticks only, so the camera target
     // resolves the leader with a single max-score scan
     let leader: Car | undefined;
@@ -693,26 +684,17 @@ export default async (state: typeof defaultState) => {
         }
       }
     }
-    const current = followTarget;
     // Let the just-finished target remain focused briefly so its final timing
     // and delta are visible before the camera picks another racer.
+    const current = followTarget.current;
     if (current && !current.damaged && freshFinish(current)) return current;
-    if (
-      current &&
-      current !== leader &&
-      leader &&
-      state.cars.includes(current) &&
-      inCategory(current) &&
-      leader.brain.score - current.brain.score <= FOLLOW_SWITCH_SCORE_GAP &&
-      now - followTargetSince < FOLLOW_SWITCH_MIN_MS
-    ) {
-      return current;
-    }
-    if (leader !== current) {
-      followTarget = leader;
-      followTargetSince = now;
-    }
-    return leader;
+    // the current target stays while it is still in the pool and in the
+    // category, and the leader has not earned the switch yet
+    return followTarget.pick(
+      leader,
+      (car) => state.cars.includes(car) && inCategory(car),
+      now,
+    );
   }
 
   /** Rebuild the inline stats block of the followed brain; the DOM is only

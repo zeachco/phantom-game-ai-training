@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { MixedNetwork } from '../../ai/Mixed';
 import {
   beginUnload,
   loadBaseModelsThen,
@@ -22,6 +21,11 @@ import {
   isEditableTarget,
 } from '../../utilities/dom';
 import { drawGamepadControls } from '../../utilities/driveIndicators';
+import {
+  FollowTarget,
+  inFollowCategory,
+  runningGroupKeys,
+} from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
 import { brainKey } from '../../utilities/groupScores';
@@ -134,13 +138,10 @@ export default async (state: CaveState) => {
   /** 0 follows the best-scoring AI ball, 1-9 that brain layer, 'mixed' the
    *  mixed brain; the human ball takes over while the player drives */
   let follow: number | 'mixed' = 0;
-  /** the AI ball the camera currently tracks and when it took it; a new
-   *  leader only takes over past FOLLOW_SWITCH_SCORE_GAP or once
-   *  FOLLOW_SWITCH_MIN_MS have elapsed, so a close duel stops flickering */
-  let followTarget: Ball | undefined;
-  let followTargetSince = 0;
-  const FOLLOW_SWITCH_SCORE_GAP = 5;
-  const FOLLOW_SWITCH_MIN_MS = 5_000;
+  /** the AI ball the camera currently tracks; the switch hysteresis (a new
+   *  leader must be clearly ahead, or wait out the minimum hold) lives in
+   *  FollowTarget, so a close duel stops flickering */
+  const followTarget = new FollowTarget<Ball>();
 
   const resetBrainSaves = makeResetBrainSaves({
     io,
@@ -152,7 +153,7 @@ export default async (state: CaveState) => {
         `Reset saved weights of ${value === 0 ? 'all brains' : value}`,
       );
       race.initialize();
-      followTarget = undefined;
+      followTarget.reset();
     },
   });
 
@@ -167,7 +168,7 @@ export default async (state: CaveState) => {
     resetLocal: resetBrainSaves,
     reinitialize: () => {
       race.initialize();
-      followTarget = undefined;
+      followTarget.reset();
     },
     groups: [1, 2, 3, 4, 5, 6, 7, 8, 9, 'mixed'],
     trainFrom: (v) => {
@@ -226,7 +227,7 @@ export default async (state: CaveState) => {
     onFollow: (value) => {
       follow = value;
       // a manual change picks the category leader right away
-      followTarget = undefined;
+      followTarget.reset();
     },
   });
   // the demo profile hides the whole panel instead of starting it collapsed
@@ -383,56 +384,38 @@ export default async (state: CaveState) => {
   const chaseCamera = new ChaseCamera();
 
   /** The ball the camera and the network visualizer follow: the player while
-   *  they drive, otherwise the best-scoring ball of the selected category. A
-   *  new leader only takes over past FOLLOW_SWITCH_SCORE_GAP or once
-   *  FOLLOW_SWITCH_MIN_MS have elapsed, so a close duel stops flickering. */
+   *  they drive, otherwise the best-scoring ball of the selected category.
+   *  The switch hysteresis lives in FollowTarget: a new leader only takes
+   *  over once clearly ahead, so a close duel stops flickering. */
   function followedBall(): Ball {
     const human = state.human;
     if (human?.controls.playerActive && !human.damaged) return human;
-    const inCategory = (ball: Ball) =>
-      !ball.damaged &&
-      (follow === 'mixed'
-        ? ball.brain instanceof MixedNetwork
-        : follow > 0
-          ? ball.brainLayers === follow && !(ball.brain instanceof MixedNetwork)
-          : true);
+
     let leader: Ball | undefined;
     for (const ball of state.balls) {
       if (
         ball.useAI &&
-        inCategory(ball) &&
+        inFollowCategory(follow, ball) &&
         (!leader || ball.brain.score > leader.brain.score)
       )
         leader = ball;
     }
     if (!leader) leader = state.balls.find((ball) => !ball.damaged);
-    const current = followTarget;
-    const now = gameNow();
-    if (
-      current &&
-      current !== leader &&
-      leader &&
-      state.balls.includes(current) &&
-      inCategory(current) &&
-      leader.brain.score - current.brain.score <= FOLLOW_SWITCH_SCORE_GAP &&
-      now - followTargetSince < FOLLOW_SWITCH_MIN_MS
-    )
-      return current;
-    if (leader !== current) {
-      followTarget = leader;
-      followTargetSince = now;
-    }
-    return leader ?? state.balls[0];
+    return (
+      followTarget.pick(
+        leader,
+        (ball) => state.balls.includes(ball) && inFollowCategory(follow, ball),
+        gameNow(),
+      ) ?? state.balls[0]
+    );
   }
 
   /** Fill the follow buttons with their running/dead state once per HUD tick. */
   function updateFollowButtons() {
-    const running = new Set<string>();
-    for (const ball of state.balls) {
-      if (ball.damaged || !ball.useAI) continue;
-      running.add(brainKey(ball.brain, ball.brainLayers));
-    }
-    panel.setRunning(running, state.living > 0);
+    panel.setRunning(
+      runningGroupKeys(state.balls, (ball) => !ball.damaged && ball.useAI),
+      state.living > 0,
+    );
   }
 
   /** The 3D viewport and the panel split the window, exactly like the

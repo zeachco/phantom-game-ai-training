@@ -10,7 +10,7 @@
     }
   },
   "files": {
-    "includes": ["**", "!**/presets/*.json", "!dist"]
+    "includes": ["**", "!**/presets/*.json", "!dist", "!.complexity-pass"]
   },
   "overrides": [
     {
