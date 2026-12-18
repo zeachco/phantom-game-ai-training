@@ -114,6 +114,11 @@ const TWO_PI = Math.PI * 2;
 const NOISE_CELLS = Math.round(TWO_PI / config.CAVE_BUMP_ANGLE);
 const WALL_ANGLE_STEP = TWO_PI / SIDES;
 
+/** wrap an angle into [0, 2PI) */
+function wrapAngle(a: number) {
+  return ((a % TWO_PI) + TWO_PI) % TWO_PI;
+}
+
 /** Nearest rendered rock triangle and the corresponding cave coordinate. */
 export interface RadialHit {
   s: number;
@@ -684,7 +689,7 @@ export class Cave {
   /** Interpolate the same triangles as the sampled rock mesh. */
   #renderedSurface(s: number, a: number) {
     const along = s / PER;
-    const around = (((a % TWO_PI) + TWO_PI) % TWO_PI) / WALL_ANGLE_STEP;
+    const around = wrapAngle(a) / WALL_ANGLE_STEP;
     const s0 = Math.floor(along) * PER;
     const a0 = Math.floor(around) * WALL_ANGLE_STEP;
     const u = along - Math.floor(along),
@@ -800,7 +805,6 @@ export class Cave {
    *  degrades to "no face info" instead of crashing the physics step. */
   #wallFaceDistance(
     wall: NonNullable<FeatureCell['wall']>,
-    _s: number,
     point: Pt,
     direction: number,
   ): WallFace | null {
@@ -856,7 +860,7 @@ export class Cave {
       bestDistance = distance;
       const radius = this.radius(s, a);
       let da = a - wall.angle;
-      da = ((((da + Math.PI) % TWO_PI) + TWO_PI) % TWO_PI) - Math.PI;
+      da = wrapAngle(da + Math.PI) - Math.PI;
       best = {
         front: wall.centerS,
         back,
@@ -870,11 +874,8 @@ export class Cave {
         halfAcross: this.#wallHalfAngle(wall) * radius,
         ...(point
           ? {
-              frontFace:
-                this.#wallFaceDistance(wall, wall.centerS, point, -1) ??
-                undefined,
-              backFace:
-                this.#wallFaceDistance(wall, back, point, 1) ?? undefined,
+              frontFace: this.#wallFaceDistance(wall, point, -1) ?? undefined,
+              backFace: this.#wallFaceDistance(wall, point, 1) ?? undefined,
             }
           : {}),
       };
@@ -988,30 +989,15 @@ export class Cave {
     return ((h >>> 0) % 4096) / 4096;
   }
 
-  /** fine bumpy skin: value noise on an (arc, angle) grid. The angle wraps
-   *  on an integer number of cells so the seam of the tube is seamless. */
+  /** fine bumpy skin: the 0..1 noise skin (#bumpNoise01) scaled to this
+   *  cave's amplitude and signed around zero. The angle wraps on an integer
+   *  number of cells so the seam of the tube is seamless. */
   #bump(s: number, a: number) {
-    const u = s / config.CAVE_BUMP_WAVE;
-    const v = (((a < 0 ? a + TWO_PI : a) / TWO_PI) * NOISE_CELLS) % NOISE_CELLS;
-    const u0 = Math.floor(u);
-    const v0 = Math.floor(v);
-    const fu = u - u0;
-    const fv = v - v0;
-    const su = fu * fu * (3 - 2 * fu);
-    const sv = fv * fv * (3 - 2 * fv);
-    const v1 = (v0 + 1) % NOISE_CELLS;
-    const n00 = this.#noiseCorner(u0, v0);
-    const n10 = this.#noiseCorner(u0 + 1, v0);
-    const n01 = this.#noiseCorner(u0, v1);
-    const n11 = this.#noiseCorner(u0 + 1, v1);
-    const nx0 = n00 + (n10 - n00) * su;
-    const nx1 = n01 + (n11 - n01) * su;
-    const n = nx0 + (nx1 - nx0) * sv;
     const amp =
       (16 + 24 * this.difficulty) *
       this.#terrainProgress(s) *
       (1 + config.CAVE_DEPTH_TERRAIN * this.#depth(s));
-    return (n - 0.5) * 2 * amp;
+    return (this.#bumpNoise01(s, a) - 0.5) * 2 * amp;
   }
 
   /** Smooth 1..0 mask of the flat driving band centered on the cave floor
@@ -1199,7 +1185,7 @@ export class Cave {
     const along = (arc - index * LEN) / PER;
     const row = Math.min(SAMPLES - 1, Math.floor(along));
     const forward = along - row;
-    const around = ((((a % TWO_PI) + TWO_PI) % TWO_PI) * SIDES) / TWO_PI;
+    const around = (wrapAngle(a) * SIDES) / TWO_PI;
     const column = Math.floor(around) % SIDES;
     const across = around - Math.floor(around);
     const nextColumn = (column + 1) % SIDES;
@@ -1292,31 +1278,7 @@ export class Cave {
    *  continuous across chunk borders without any carried state */
   frame(s: number, outT: Pt, outN: Pt, outB: Pt) {
     this.tangent(s, outT);
-    const t = outT;
-    // world up unless the tangent points almost straight up or down
-    let ux = 0;
-    let uy = 1;
-    let uz = 0;
-    if (Math.abs(t.y) > 0.93) {
-      ux = 1;
-      uy = 0;
-      uz = 0;
-    }
-    const dot = t.x * ux + t.y * uy + t.z * uz;
-    let nx = ux - t.x * dot;
-    let ny = uy - t.y * dot;
-    let nz = uz - t.z * dot;
-    const nlen = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-    nx /= nlen;
-    ny /= nlen;
-    nz /= nlen;
-    outN.x = nx;
-    outN.y = ny;
-    outN.z = nz;
-    // b = t x n, a right-handed frame around the tube
-    outB.x = t.y * nz - t.z * ny;
-    outB.y = t.z * nx - t.x * nz;
-    outB.z = t.x * ny - t.y * nx;
+    this.#frameFromTangent(outT, outN, outB);
     return { t: outT, n: outN, b: outB };
   }
 
@@ -1607,9 +1569,7 @@ export class Cave {
   #nearestRock(px: number, py: number, pz: number, out: RadialHit) {
     this.#rockPoint.set(px, py, pz);
     const row = Math.floor(out.s / PER);
-    const column = Math.floor(
-      (((out.a % TWO_PI) + TWO_PI) % TWO_PI) / WALL_ANGLE_STEP,
-    );
+    const column = Math.floor(wrapAngle(out.a) / WALL_ANGLE_STEP);
     let best = Infinity;
     let outside = false;
     for (const offset of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
