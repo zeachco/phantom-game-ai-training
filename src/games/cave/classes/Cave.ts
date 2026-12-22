@@ -2,16 +2,8 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../../utilities/math';
 import caveWallTextureUrl from '../assets/cave-wall.jpg';
 import obstacleRockTextureUrl from '../assets/obstacle-rock.jpg';
-import {
-  caveHash,
-  LEN,
-  PER,
-  SAMPLES,
-  SIDES,
-  TWO_PI,
-  WALL_ANGLE_STEP,
-  wrapAngle,
-} from './CaveGeometry';
+import { caveHash, LEN, PER, SAMPLES, SIDES, TWO_PI } from './CaveGeometry';
+import { CaveRocks } from './CaveRocks';
 import { CaveTerrain, type FeatureCell } from './CaveTerrain';
 import { CaveWalls, type WallBounds } from './CaveWalls';
 import { config } from './Config';
@@ -23,11 +15,6 @@ export interface Pt {
   x: number;
   y: number;
   z: number;
-}
-
-interface RockPatch {
-  bounds: THREE.Box3;
-  triangles: { shape: THREE.Triangle; normal: THREE.Vector3 }[];
 }
 
 /** one streamed segment: control points at both ends plus precomputed
@@ -110,6 +97,8 @@ export class Cave {
   #coinMaterial: THREE.MeshBasicMaterial;
   /** the bronze obstacle slabs: geometry, contacts, rays and material */
   #walls: CaveWalls;
+  /** the sampled rock surface: triangle soup, interpolated surface, caches */
+  #rocks = new CaveRocks(this);
 
   constructor(seed: number, scene: THREE.Scene) {
     this.seed = seed;
@@ -287,60 +276,10 @@ export class Cave {
   #pathCheck = new PathCheck();
   #debugPathGroup: THREE.Group | null = null;
 
-  /** Match the float32 center, frame and final vertices in #buildChunk. */
-  #rockVertex(arc: number, angle: number) {
-    const center = this.center(arc, { x: 0, y: 0, z: 0 });
-    const t = { x: 0, y: 0, z: 0 },
-      n = { ...t },
-      b = { ...t };
-    this.frame(arc, t, n, b);
-    const r = this.radius(arc, angle),
-      ca = Math.cos(angle),
-      sa = Math.sin(angle);
-    return {
-      x: Math.fround(
-        Math.fround(center.x) +
-          (Math.fround(n.x) * ca + Math.fround(b.x) * sa) * r,
-      ),
-      y: Math.fround(
-        Math.fround(center.y) +
-          (Math.fround(n.y) * ca + Math.fround(b.y) * sa) * r,
-      ),
-      z: Math.fround(
-        Math.fround(center.z) +
-          (Math.fround(n.z) * ca + Math.fround(b.z) * sa) * r,
-      ),
-    };
-  }
-
   /** Interpolate the same triangles as the sampled rock mesh. Public for the
    *  wall layer, which extrudes the slabs from this exact surface. */
   renderedSurface(s: number, a: number) {
-    const along = s / PER;
-    const around = wrapAngle(a) / WALL_ANGLE_STEP;
-    const s0 = Math.floor(along) * PER;
-    const a0 = Math.floor(around) * WALL_ANGLE_STEP;
-    const u = along - Math.floor(along),
-      v = around - Math.floor(around);
-    const vertex = (arc: number, angle: number) => this.#rockVertex(arc, angle);
-    const vertices =
-      u + v <= 1
-        ? [
-            vertex(s0, a0),
-            vertex(s0, a0 + WALL_ANGLE_STEP),
-            vertex(s0 + PER, a0),
-          ]
-        : [
-            vertex(s0, a0 + WALL_ANGLE_STEP),
-            vertex(s0 + PER, a0 + WALL_ANGLE_STEP),
-            vertex(s0 + PER, a0),
-          ];
-    const weights = u + v <= 1 ? [1 - u - v, v, u] : [1 - u, u + v - 1, 1 - v];
-    return {
-      x: vertices.reduce((sum, p, i) => sum + p.x * weights[i], 0),
-      y: vertices.reduce((sum, p, i) => sum + p.y * weights[i], 0),
-      z: vertices.reduce((sum, p, i) => sum + p.z * weights[i], 0),
-    };
+    return this.#rocks.renderedSurface(s, a);
   }
 
   /** Exact sphere contact with the triangles used to draw the bronze slabs. */
@@ -699,7 +638,7 @@ export class Cave {
     out: RadialHit,
   ) {
     this.locate(px, py, pz, sHint, out);
-    return this.#nearestRock(px, py, pz, out);
+    return this.#rocks.nearest(px, py, pz, out);
   }
 
   /** the point of the cave axis at arc s, for the camera and the gates */
@@ -781,6 +720,12 @@ export class Cave {
     return this.#controlOffset * LEN;
   }
 
+  /** the same bound as a rock-mesh row index: rows behind it are not meshed,
+   *  the rock queries skip them */
+  firstRetainedRow(): number {
+    return this.#controlOffset * SAMPLES;
+  }
+
   /** The depth factor, public for the HUD and the tests. */
   depthAt(s: number): number {
     return this.#terrain.depthAt(s);
@@ -816,14 +761,7 @@ export class Cave {
     for (const [i, chunk] of this.#chunks) {
       if (i < minChunk || i > maxChunk) this.#removeChunk(chunk);
     }
-    for (const row of this.#rockPatches.keys()) {
-      if (row < minChunk * SAMPLES || row > (maxChunk + 1) * SAMPLES)
-        this.#rockPatches.delete(row);
-    }
-    for (const row of this.#rockRings.keys()) {
-      if (row < minChunk * SAMPLES || row > (maxChunk + 1) * SAMPLES + 1)
-        this.#rockRings.delete(row);
-    }
+    this.#rocks.pruneCaches(minChunk, maxChunk);
     this.#terrain.pruneCaches(minChunk, maxChunk);
     this.#walls.pruneCaches(minChunk, maxChunk);
     // the control line only needs to reach one chunk past the meshed range,
@@ -1105,8 +1043,7 @@ export class Cave {
     this.#controlOffset = 0;
     this.#terrain.clearFeatureCells();
     this.#walls.dispose();
-    this.#rockPatches.clear();
-    this.#rockRings.clear();
+    this.#rocks.clear();
     this.gateMeshes = new Array(config.GATES_PER_SEED).fill(null);
     this.#material.dispose();
     this.#rockTexture.dispose();

@@ -161,9 +161,9 @@ export class CaveRocks {
           this.#nearestPoint.copy(this.#closest);
           this.#normal.copy(normal);
           outside =
-            this.#delta.subVectors(this.#point, this.#nearestPoint).dot(
-              normal,
-            ) > 0;
+            this.#delta
+              .subVectors(this.#point, this.#nearestPoint)
+              .dot(normal) > 0;
         }
       }
     }
