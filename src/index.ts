@@ -2,6 +2,7 @@ const queryString = window.location.search;
 const urlParams = new URLSearchParams(queryString);
 
 import { bindPauseToggle, createStage } from './utilities/dom';
+import { isDemo } from './utilities/env';
 
 type GameModule = { default: (state: object) => unknown };
 
@@ -29,6 +30,15 @@ if (app) {
   // page: an open side panel never clips it
   const stage = createStage();
   stage.appendChild(ul);
+  // the demo profile is a light showcase: flag it on the body so the CSS can
+  // hide the score board there (mobile hides it and shows the note instead)
+  if (isDemo) document.body.classList.add('demo');
+  // mobile visitors lose the score board and the trainer panel; this note,
+  // shown by the mobile CSS only, points them at the desktop layout
+  const note = document.createElement('div');
+  note.className = 'desktop-note';
+  note.textContent = 'More information is visible on desktop';
+  stage.appendChild(note);
   // P pauses every game: halts the loop and shows PAUSED mid-scene
   bindPauseToggle(stage);
   const state = {};

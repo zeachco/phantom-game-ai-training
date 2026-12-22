@@ -772,6 +772,45 @@ body:has(.game-menu.big) {
   text-overflow: ellipsis;
 }
 
+/* Mobile hides the score board: a narrow window or a touch-first device
+   (phone, tablet) trades it for the desktop note below. KEEP IN SYNC with
+   MOBILE_QUERY in src/utilities/env.ts, which also collapses the trainer
+   panel on the same query. */
+@media (max-width: 560px), (pointer: coarse) {
+  .score-board-left {
+    display: none;
+  }
+}
+
+/* The demo profile is a light showcase: no scores either. */
+body.demo .score-board-left {
+  display: none;
+}
+
+/* The desktop note replaces the score board on mobile: a small chip under
+   the game dock pointing at the layout that shows everything. Hidden on
+   desktop, where the score board and the trainer panel are already visible. */
+.desktop-note {
+  display: none;
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  z-index: 500;
+  transform: translateX(-50%);
+  padding: 0.3em 0.8em;
+  border-radius: 0.4em;
+  background: #10141a99;
+  color: var(--ui-muted);
+  font: 12px monospace;
+  pointer-events: none;
+}
+
+@media (max-width: 560px), (pointer: coarse) {
+  .desktop-note {
+    display: block;
+  }
+}
+
 /* the player keeps the camera during the map transition countdown */
 .race-end-countdown {
   position: absolute;

@@ -13,6 +13,18 @@ export const isDemo =
 export const clearStorageRequested =
   typeof window !== 'undefined' && /clear/.test(window.location.href);
 
+/** The mobile layout query. KEEP IN SYNC with the @media rules in style.css:
+ *  a narrow window or a touch-first device (phone, tablet) gets the mobile
+ *  layout — the score board is hidden, the trainer panel starts collapsed and
+ *  a note points at the desktop. The matchMedia guard keeps headless test
+ *  environments, whose window stub has no matchMedia, on the desktop path. */
+const MOBILE_QUERY = '(max-width: 560px), (pointer: coarse)';
+
+export const isMobile =
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia(MOBILE_QUERY).matches;
+
 /** True on machines where the default population would stutter: few cores
  *  or little memory (Chromium only reports the latter). */
 export function likelyLagsOnHeavyJs(): boolean {

@@ -20,6 +20,7 @@ import {
   ctx2d,
   resizeCanvas,
 } from './dom';
+import { isMobile } from './env';
 import { bindFollowKeys } from './followKeys';
 import {
   createGroupActions,
@@ -204,7 +205,10 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
   el.append(toggleBtn, panelContent);
 
   // ---- open / close
-  let open = initialOpen;
+  // mobile starts the panel collapsed whatever the game asked: the trainer
+  // panel is a desktop surface (the score board hides and a note points at
+  // the desktop there too), see isMobile in env.ts
+  let open = initialOpen && !isMobile;
   if (open) {
     el.classList.add('open');
     toggleBtn.textContent = '❯';
