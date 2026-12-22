@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import type { Cave, Pt } from './Cave';
+import type { Cave } from './Cave';
 import {
   angleDistance,
   LEN,
   PER,
+  type Pt,
   WALL_ANGLE_STEP,
   wrapAngle,
 } from './CaveGeometry';

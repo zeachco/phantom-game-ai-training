@@ -1,8 +1,16 @@
-// Pure geometry shared by the cave's terrain model (CaveTerrain) and its
-// centerline, mesh and collision queries (Cave): the sampling grid, the
-// angle helpers and the deterministic seed hash. No state, no scene.
+// Pure geometry shared by the cave's terrain model (CaveTerrain), its
+// centerline (CaveCenterline) and its mesh and collision queries (Cave): the
+// sampling grid, the point vocabulary, the angle helpers and the
+// deterministic seed hash. No state, no scene.
 
 import { config } from './Config';
+
+/** plain 3D point, no allocation churn in the query hot paths */
+export interface Pt {
+  x: number;
+  y: number;
+  z: number;
+}
 
 /** the cave sampling grid: a chunk is LEN long, cut into SAMPLES samples of
  *  PER units, swept around SIDES angles */
