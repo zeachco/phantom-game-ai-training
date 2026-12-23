@@ -3,7 +3,7 @@ import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
 import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
-import { brainStatsLines } from '../../utilities/ai/brainStats';
+import { followedStatsLines } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import { createCockpit } from '../../utilities/cockpit';
 import {
@@ -19,10 +19,9 @@ import { drawGamepadControls } from '../../utilities/driveIndicators';
 import { runningGroupKeys } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
-import { brainKey } from '../../utilities/groupScores';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard, populationLine } from '../../utilities/scoreBoard';
-import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
+import { trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
@@ -424,10 +423,8 @@ export default async (state: typeof defaultState) => {
   /** Rebuild the inline stats block of the followed brain; the DOM is only
    *  touched when the rendered text changes, so a steady frame is cheap. */
   function updateBrainStats(network: NeuralNetwork, player: Player) {
-    const groupKey = brainKey(network, player.brainLayers);
-    const group = race.groups.find((candidate) => candidate.key === groupKey);
     cockpit.setStats(
-      brainStatsLines(network, bestOnSeed(group?.scores ?? null, race.seed)),
+      followedStatsLines(network, player.brainLayers, race.groups, race.seed),
     );
   }
 

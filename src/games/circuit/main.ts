@@ -1,4 +1,3 @@
-import { MixedNetwork } from '../../ai/Mixed';
 import type { NeuralNetwork } from '../../ai/Network';
 import {
   beginUnload,
@@ -9,7 +8,7 @@ import {
 import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
-import { brainStatsLines } from '../../utilities/ai/brainStats';
+import { followedStatsLines } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import {
   createCockpit,
@@ -35,7 +34,7 @@ import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard, populationLine } from '../../utilities/scoreBoard';
-import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
+import { trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
@@ -712,13 +711,10 @@ export default async (state: typeof defaultState) => {
   }
 
   function updateBrainStats(network: NeuralNetwork, car: Car) {
-    const mixed = network instanceof MixedNetwork;
     // Former record on this exact seed, from earlier visits to the track: the
     // live score of the current race is `scores.seed`, history is per seed.
-    const groupKey = mixed ? 'mixed' : String(car.brainLayers);
-    const group = race.groups.find((candidate) => candidate.key === groupKey);
     cockpit.setStats(
-      brainStatsLines(network, bestOnSeed(group?.scores ?? null, race.seed)),
+      followedStatsLines(network, car.brainLayers, race.groups, race.seed),
     );
   }
 
