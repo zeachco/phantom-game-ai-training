@@ -424,65 +424,89 @@ export default async (state: typeof defaultState) => {
     const now = gameNow();
     // the simulation freezes while paused, but the camera and the render
     // below keep updating on the frozen scene
-    if (!paused) {
-      frameMeter.tick(now);
-      ray.update();
-      for (let i = 0; i < state.traffic.length; i++) {
-        state.traffic[i].update(road.borders, noTraffic, deathRays);
-      }
-      for (let i = 0; i < state.cars.length; i++) {
-        const car = state.cars[i];
-        const alive = !car.damaged;
-        // distillation: the teacher drives the car, the own brain backpropagates
-        const target = car.useAI
-          ? trainFroms.get(String(groupKeyOf(car)))
-          : undefined;
-        car.distill.teacher = target === undefined ? null : championOf(target);
-        car.distill.distillRun =
-          target !== undefined ||
-          learningOnlyGroups.has(String(groupKeyOf(car)));
-        car.update(road.borders, state.traffic, deathRays);
-        if (alive && gameNow() - car.bornAt > config.CAR_LIFETIME_CAP) {
-          car.damaged = true;
-        }
-        const brain = car.brain;
-        if (brain instanceof MixedNetwork) {
-          car.color = mixedColor(brain);
-        }
-        if (car.y > ray.y || car.y > carRay.y) {
-          car.damaged = true;
-        }
-        if (alive && car.damaged) {
-          state.living--;
-          const group = groupKeyOf(car);
-          if (learningOnlyGroups.has(String(group))) keepTrainedBrain(car);
-        }
-      }
-    }
-    const domUpdateDue = shouldUpdateDom(now);
-    if (domUpdateDue) {
-      // why: only the throttled HUD reads the order, so the per-frame
-      // update never pays for the sort — the rule the other three games
-      // follow through RaceBase#refreshLeaderboard
-      state.sortedCars = state.cars.sort(
-        (a, b) => b.brain.score - a.brain.score,
-      );
-      updateFollowButtons();
-    }
+    if (!paused) updateSimulation(now);
 
     resizeCanvas(carCanvas, carCtx, carCanvas.width, window.innerHeight);
 
     const camTarget = followedCar();
-    if (camTarget) {
-      if (!camSet) {
-        camY = camTarget.y;
-        camSet = true;
-      }
-      // lead the target by 2 frames of travel so the 10% lerp stays centered
-      camY +=
-        (camTarget.y - 2 * camTarget.speed * Math.cos(camTarget.angle) - camY) *
-        0.1;
+    updateCamera(camTarget);
+    drawWorld(camTarget);
+    updateHud(now, camTarget);
+
+    if (!state.playing) {
+      carCtx.font = 'bold 24px Arial';
+      carCtx.textBaseline = 'middle';
+      carCtx.textAlign = 'center';
+      carCtx.fillStyle = 'red';
+      carCtx.strokeStyle = '#800';
+      carCtx.lineWidth = 1;
+      carCtx.fillText(`GAME OVER`, carCanvas.width / 2, carCanvas.height / 2);
+      carCtx.strokeText(`GAME OVER`, carCanvas.width / 2, carCanvas.height / 2);
     }
+
+    if (!paused && !state.living) endExperiment();
+  });
+
+  /**
+   * The world step: death rays, traffic, and every car — damage, the
+   * distillation wiring, and the lifetime cap. Only runs while unpaused.
+   */
+  function updateSimulation(now: number) {
+    frameMeter.tick(now);
+    ray.update();
+    for (let i = 0; i < state.traffic.length; i++) {
+      state.traffic[i].update(road.borders, noTraffic, deathRays);
+    }
+    for (let i = 0; i < state.cars.length; i++) {
+      const car = state.cars[i];
+      const alive = !car.damaged;
+      // distillation: the teacher drives the car, the own brain backpropagates
+      const target = car.useAI
+        ? trainFroms.get(String(groupKeyOf(car)))
+        : undefined;
+      car.distill.teacher = target === undefined ? null : championOf(target);
+      car.distill.distillRun =
+        target !== undefined || learningOnlyGroups.has(String(groupKeyOf(car)));
+      car.update(road.borders, state.traffic, deathRays);
+      if (alive && gameNow() - car.bornAt > config.CAR_LIFETIME_CAP) {
+        car.damaged = true;
+      }
+      const brain = car.brain;
+      if (brain instanceof MixedNetwork) {
+        car.color = mixedColor(brain);
+      }
+      if (car.y > ray.y || car.y > carRay.y) {
+        car.damaged = true;
+      }
+      if (alive && car.damaged) {
+        state.living--;
+        const group = groupKeyOf(car);
+        if (learningOnlyGroups.has(String(group))) keepTrainedBrain(car);
+      }
+    }
+  }
+
+  /**
+   * The camera: snaps to the followed car on the first frame it appears,
+   * then keeps the lerp centered on the target.
+   */
+  function updateCamera(camTarget: Car | undefined) {
+    if (!camTarget) return;
+    if (!camSet) {
+      camY = camTarget.y;
+      camSet = true;
+    }
+    // lead the target by 2 frames of travel so the 10% lerp stays centered
+    camY +=
+      (camTarget.y - 2 * camTarget.speed * Math.cos(camTarget.angle) - camY) *
+      0.1;
+  }
+
+  /**
+   * Draws the world: road, death rays, traffic and cars, culled to the
+   * camera view and throttled by the adaptive draw budget.
+   */
+  function drawWorld(camTarget: Car | undefined) {
     carCtx.save();
     carCtx.translate(0, -camY + carCanvas.height * 0.7);
 
@@ -523,6 +547,23 @@ export default async (state: typeof defaultState) => {
     drawBudget.end();
 
     carCtx.restore();
+  }
+
+  /**
+   * The throttled UI tick: the leaderboard sort it gates, the score board
+   * and cockpit readouts, the gamepad trace, and the trainer panel sync.
+   */
+  function updateHud(now: number, camTarget: Car | undefined) {
+    const domUpdateDue = shouldUpdateDom(now);
+    if (domUpdateDue) {
+      // why: only the throttled HUD reads the order, so the per-frame
+      // update never pays for the sort — the rule the other three games
+      // follow through RaceBase#refreshLeaderboard
+      state.sortedCars = state.cars.sort(
+        (a, b) => b.brain.score - a.brain.score,
+      );
+      updateFollowButtons();
+    }
 
     // HUDs: the scoreboard floats at the stage's left edge, the cockpit mimics
     // the followed car; both only touch the DOM on a HUD tick.
@@ -544,19 +585,7 @@ export default async (state: typeof defaultState) => {
     }
 
     panel.syncFollowed(neuralVisualizer, camTarget);
-    if (!state.playing) {
-      carCtx.font = 'bold 24px Arial';
-      carCtx.textBaseline = 'middle';
-      carCtx.textAlign = 'center';
-      carCtx.fillStyle = 'red';
-      carCtx.strokeStyle = '#800';
-      carCtx.lineWidth = 1;
-      carCtx.fillText(`GAME OVER`, carCanvas.width / 2, carCanvas.height / 2);
-      carCtx.strokeText(`GAME OVER`, carCanvas.width / 2, carCanvas.height / 2);
-    }
-
-    if (!paused && !state.living) endExperiment();
-  });
+  }
   /**
    * Load both model libraries. The mixed saves are validated against the
    * expert library loaded just above, so a mixed save whose experts no
