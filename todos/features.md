@@ -5,7 +5,7 @@
 ### One liner Features
 
 - [x] Long-pressing to clear a brain group's local storage should respawn all cars belonging to that instance only, without restarting the race; leave other cars at their current run.
-- [ ] Add a fullscreen button bottom right
+- [x] Add a fullscreen button bottom right (done 2026-12-23: bindFullscreenToggle in utilities/dom.ts, chip above the frame counter)
 
 ### best training weakest (todo)
 

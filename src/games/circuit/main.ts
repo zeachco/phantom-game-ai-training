@@ -364,260 +364,288 @@ export default async (state: typeof defaultState) => {
       if (!paused) frameMeter.tick(now);
       // the simulation freezes while paused, but the camera and the render
       // below keep updating on the frozen scene
-      if (state.playing && !paused) {
-        race.update(now);
-
-        // The first drive input takes the camera to the human car.
-        const h = state.human;
-        const driving =
-          !!h &&
-          (h.controls.throttle !== 0 ||
-            h.controls.left !== 0 ||
-            h.controls.right !== 0);
-        if (driving && !humanDriving) humanFollow = true;
-        humanDriving = driving;
-      }
+      if (state.playing && !paused) stepSimulation(now);
 
       // The simulation and canvases can run at their normal frame rate, but
       // all HUD and other DOM writes share a 20 FPS budget.
       const domUpdateDue = shouldUpdateDom(now);
-      if (domUpdateDue) {
-        race.refreshLeaderboard();
-        timingBoard.update();
-        trackScoreBoard.update(race.seed);
-        scoreBoard.update(
-          populationLine(state.living, state.population, 'cars'),
-          scoreBoardRows(state),
-        );
-        updateFollowButtons();
-        if (race.seedChangeAt) {
-          const remaining = Math.max(0, race.seedChangeAt - now);
-          finishCountdown.hidden = false;
-          const humanInControl =
-            humanFollow && !!state.human && !state.human.damaged;
-          finishCountdown.hidden = humanInControl;
-          raceEndCountdown.hidden = !humanInControl;
-          // the label changes at most once per tenth of a second
-          const tenths = Math.floor(remaining / 100);
-          const seconds = (tenths / 10).toFixed(1);
-          if (tenths !== lastCountdownTenths) {
-            lastCountdownTenths = tenths;
-            finishCountdown.textContent = `next track in ${seconds}s`;
-          }
-          if (humanInControl) {
-            raceEndCountdown.textContent = `${seconds}s remaining`;
-            hideHumanCelebration();
-          }
-        } else {
-          raceEndCountdown.hidden = true;
-        }
-      }
+      if (domUpdateDue) updateHud(now);
 
       // the car canvas keeps whatever width the open panel leaves
-      const carWidth = panel.contentWidth();
-      resizeCanvas(carCanvas, carCtx, carWidth, window.innerHeight);
+      resizeCanvas(carCanvas, carCtx, panel.contentWidth(), window.innerHeight);
       const camTarget = followedCar();
-      const carUpFollow = followForced || humanFollow;
-      const targetCameraAngle =
-        carUpFollow && camTarget
-          ? camTarget.vx !== 0 || camTarget.vy !== 0
-            ? Math.atan2(-camTarget.vx, -camTarget.vy)
-            : camTarget.angle
-          : 0;
-      if (state.playing && race.seedChangeAt && !camTarget) {
-        const spawn = race.circuit.getSpawn();
-        camX = spawn.x;
-        camY = spawn.y;
-        camSet = true;
-      } else if (state.playing && camTarget) {
-        // Displace the camera along the car's current world-space direction;
-        // the view rotation is applied afterward and can lerp independently.
-        const followX = carUpFollow
-          ? camTarget.x - Math.sin(targetCameraAngle) * CAMERA_AHEAD_DISTANCE
-          : camTarget.x - 2 * camTarget.vx;
-        const followY = carUpFollow
-          ? camTarget.y - Math.cos(targetCameraAngle) * CAMERA_AHEAD_DISTANCE
-          : camTarget.y - 2 * camTarget.vy;
-        if (!camSet) {
-          camX = followX;
-          camY = followY;
-          camSet = true;
-        }
-        // Keep the camera ahead of the car in car-up mode so more of the
-        // upcoming track is visible. In fixed-world mode, the small velocity
-        // lead keeps the target visually centered.
-        camX += (followX - camX) * 0.1;
-        camY += (followY - camY) * 0.1;
-      }
-      if (carUpFollow && camTarget) {
-        if (!camAngleSet) {
-          camAngle = targetCameraAngle;
-          camAngleSet = true;
-        } else {
-          // Interpolate over the shortest arc so the camera never snaps at π.
-          const delta = Math.atan2(
-            Math.sin(targetCameraAngle - camAngle),
-            Math.cos(targetCameraAngle - camAngle),
-          );
-          camAngle += delta * 0.1;
-        }
-      } else {
-        camAngle = 0;
-        camAngleSet = false;
-      }
-      const cameraAngle = camAngle;
-      // the controls mimic the followed car, hidden while it is dead
-      if (domUpdateDue) {
-        cockpit.show(
-          camTarget && !lastFollowed?.damaged ? camTarget.color : null,
-        );
-      }
-      if (camTarget) {
-        const c = camTarget.controls;
-        drawGamepadControls(cockpit.ctx, {
-          x: c.right - c.left,
-          y: c.throttle,
-          color: camTarget.color,
-        });
-        if (domUpdateDue) {
-          speedo.set(Math.hypot(camTarget.vx, camTarget.vy));
-          lapsEl.textContent = `lap ${Math.min(
-            camTarget.laps + 1,
-            config.LAPS_PER_SEED,
-          )}/${config.LAPS_PER_SEED}`;
-          lapFramesEl.textContent = `lap ${camTarget.framesSinceLapStart}f`;
-          totalFramesEl.textContent = `total ${
-            camTarget.totalRaceFrames + camTarget.framesSinceLapStart
-          }f`;
-          updateFocusedTiming(camTarget);
-          cockpit.gauge?.set(
-            camTarget.checkpointFramesRemaining /
-              config.CHECKPOINT_BUDGET_FRAMES,
-            camTarget.checkpointFramesRemaining,
-          );
-        }
-      }
+      const cameraAngle = updateCamera(camTarget);
+      updateCockpit(camTarget, domUpdateDue);
       lastFollowed = camTarget;
-      carCtx.save();
-      // Paint the screen-space background before rotating the world, otherwise
-      // the corners of a rotated viewport can expose the old frame.
-      carCtx.fillStyle = config.PLANE_COLOR;
-      carCtx.fillRect(0, 0, carCanvas.width, carCanvas.height);
-      carCtx.translate(carCanvas.width / 2, carCanvas.height / 2);
-      carCtx.rotate(cameraAngle);
-      carCtx.translate(-camX, -camY);
-
-      race.circuit.draw(carCtx);
-      const nextCheckpoint = camTarget
-        ? race.circuit.checkpoints[camTarget.nextCheckpoint]
-        : undefined;
-      // Compute the world view box once up front: checkpoints and obstacles
-      // are culled against it, and the car loop below reuses the same bounds.
-      // A rotated screen rectangle has a larger axis-aligned world bounding
-      // box, so keep the margin conservative so geometry never pops at corners.
-      const viewMargin = 50;
-      const sinCamera = Math.abs(Math.sin(cameraAngle));
-      const cosCamera = Math.abs(Math.cos(cameraAngle));
-      const viewHalfWidth =
-        (carCanvas.width * cosCamera + carCanvas.height * sinCamera) / 2;
-      const viewHalfHeight =
-        (carCanvas.width * sinCamera + carCanvas.height * cosCamera) / 2;
-      const viewMinX = camX - viewHalfWidth - viewMargin;
-      const viewMaxX = camX + viewHalfWidth + viewMargin;
-      const viewMinY = camY - viewHalfHeight - viewMargin;
-      const viewMaxY = camY + viewHalfHeight + viewMargin;
-      for (let i = 0; i < race.circuit.checkpoints.length; i++) {
-        const checkpoint = race.circuit.checkpoints[i];
-        if (
-          checkpoint.maxX < viewMinX ||
-          checkpoint.minX > viewMaxX ||
-          checkpoint.maxY < viewMinY ||
-          checkpoint.minY > viewMaxY
-        )
-          continue;
-        checkpoint.draw(carCtx, checkpoint === nextCheckpoint);
-      }
-      for (let i = 0; i < race.circuit.obstacles.length; i++) {
-        const obstacle = race.circuit.obstacles[i];
-        const aabb = obstacle.aabb;
-        if (
-          aabb.maxX < viewMinX ||
-          aabb.minX > viewMaxX ||
-          aabb.maxY < viewMinY ||
-          aabb.minY > viewMaxY
-        )
-          continue;
-        obstacle.draw(carCtx);
-      }
-      // Show the predictive collision radius only when the followed car's
-      // current sensor fan can see the moving obstacle.
-      const followedSensor = camTarget?.sensor;
-      if (followedSensor) {
-        for (const obstacle of race.circuit.obstacles) {
-          if (
-            obstacle.type !== 'moving' ||
-            !followedSensor.isObstacleInView(obstacle)
-          ) {
-            continue;
-          }
-          const distance = Math.hypot(
-            obstacle.x - followedSensor.car.x,
-            obstacle.y - followedSensor.car.y,
-          );
-          obstacle.drawCollisionRadius(carCtx, distance);
-        }
-      }
-      // the human car draws last, above every other car, no sensor fan
-      const corpseNow = gameNow();
-      drawBudget.begin(state.cars.length);
-      for (let i = 0; i < state.cars.length; i++) {
-        const car = state.cars[i];
-        if (car === state.human) continue;
-        const keep = car === camTarget || car.brain.mutationIndex === 0;
-        const box = car.aabb;
-        if (
-          !keep &&
-          (box.maxX < viewMinX ||
-            box.minX > viewMaxX ||
-            box.maxY < viewMinY ||
-            box.minY > viewMaxY ||
-            !drawBudget.consume())
-        )
-          continue;
-        if (car.damaged) {
-          // fade from 50% opacity to 0 over DEAD_LIFETIME
-          carCtx.globalAlpha =
-            0.5 *
-            Math.max(0, 1 - (corpseNow - car.deathTime) / config.DEAD_LIFETIME);
-        } else {
-          carCtx.globalAlpha = i === 0 || !car.useAI ? 1 : 0.3;
-        }
-        car.draw(carCtx, car === camTarget);
-      }
-      drawBudget.end();
-      if (state.human) {
-        carCtx.globalAlpha = 1;
-        state.human.draw(carCtx, false);
-      }
-      carCtx.globalAlpha = 1;
-
-      carCtx.restore();
-
-      const followed = camTarget?.brain;
-      panel.syncFollowed(neuralVisualizer, camTarget);
-      // The KeyS shortcut toggles the stats, now an inline DOM block in the cockpit.
-      if (domUpdateDue) {
-        const statsOn = neuralVisualizer.renderStats;
-        cockpit.stats.classList.toggle('hidden', !statsOn || !followed);
-        if (statsOn && followed && camTarget)
-          updateBrainStats(followed, camTarget);
-      }
+      drawWorld(camTarget, cameraAngle);
+      syncPanel(camTarget, domUpdateDue);
     },
     {
       maxFps: config.HUMAN_FPS_CAP,
       shouldCap: () => config.HUMAN_FPS_CAP_ENABLED && humanFollow,
     },
   );
+
+  /** The world step: the race simulation plus the first-drive camera
+   *  handover. Only runs while playing and unpaused. */
+  function stepSimulation(now: number) {
+    race.update(now);
+
+    // The first drive input takes the camera to the human car.
+    const h = state.human;
+    const driving =
+      !!h &&
+      (h.controls.throttle !== 0 ||
+        h.controls.left !== 0 ||
+        h.controls.right !== 0);
+    if (driving && !humanDriving) humanFollow = true;
+    humanDriving = driving;
+  }
+
+  /** The throttled HUD tick: leaderboard sort, timing and score boards,
+   *  follow buttons, and the map-change countdown. */
+  function updateHud(now: number) {
+    race.refreshLeaderboard();
+    timingBoard.update();
+    trackScoreBoard.update(race.seed);
+    scoreBoard.update(
+      populationLine(state.living, state.population, 'cars'),
+      scoreBoardRows(state),
+    );
+    updateFollowButtons();
+    if (race.seedChangeAt) {
+      const remaining = Math.max(0, race.seedChangeAt - now);
+      finishCountdown.hidden = false;
+      const humanInControl =
+        humanFollow && !!state.human && !state.human.damaged;
+      finishCountdown.hidden = humanInControl;
+      raceEndCountdown.hidden = !humanInControl;
+      // the label changes at most once per tenth of a second
+      const tenths = Math.floor(remaining / 100);
+      const seconds = (tenths / 10).toFixed(1);
+      if (tenths !== lastCountdownTenths) {
+        lastCountdownTenths = tenths;
+        finishCountdown.textContent = `next track in ${seconds}s`;
+      }
+      if (humanInControl) {
+        raceEndCountdown.textContent = `${seconds}s remaining`;
+        hideHumanCelebration();
+      }
+    } else {
+      raceEndCountdown.hidden = true;
+    }
+  }
+
+  /** The camera: follows the target car (car-up or fixed-world lerp) and
+   *  returns the view angle the world draw must rotate by. */
+  function updateCamera(camTarget: Car | undefined): number {
+    const carUpFollow = followForced || humanFollow;
+    const targetCameraAngle =
+      carUpFollow && camTarget
+        ? camTarget.vx !== 0 || camTarget.vy !== 0
+          ? Math.atan2(-camTarget.vx, -camTarget.vy)
+          : camTarget.angle
+        : 0;
+    if (state.playing && race.seedChangeAt && !camTarget) {
+      const spawn = race.circuit.getSpawn();
+      camX = spawn.x;
+      camY = spawn.y;
+      camSet = true;
+    } else if (state.playing && camTarget) {
+      // Displace the camera along the car's current world-space direction;
+      // the view rotation is applied afterward and can lerp independently.
+      const followX = carUpFollow
+        ? camTarget.x - Math.sin(targetCameraAngle) * CAMERA_AHEAD_DISTANCE
+        : camTarget.x - 2 * camTarget.vx;
+      const followY = carUpFollow
+        ? camTarget.y - Math.cos(targetCameraAngle) * CAMERA_AHEAD_DISTANCE
+        : camTarget.y - 2 * camTarget.vy;
+      if (!camSet) {
+        camX = followX;
+        camY = followY;
+        camSet = true;
+      }
+      // Keep the camera ahead of the car in car-up mode so more of the
+      // upcoming track is visible. In fixed-world mode, the small velocity
+      // lead keeps the target visually centered.
+      camX += (followX - camX) * 0.1;
+      camY += (followY - camY) * 0.1;
+    }
+    if (carUpFollow && camTarget) {
+      if (!camAngleSet) {
+        camAngle = targetCameraAngle;
+        camAngleSet = true;
+      } else {
+        // Interpolate over the shortest arc so the camera never snaps at π.
+        const delta = Math.atan2(
+          Math.sin(targetCameraAngle - camAngle),
+          Math.cos(targetCameraAngle - camAngle),
+        );
+        camAngle += delta * 0.1;
+      }
+    } else {
+      camAngle = 0;
+      camAngleSet = false;
+    }
+    return camAngle;
+  }
+
+  /** The cockpit readouts: followed-car color, gamepad trace, speed, lap
+   *  and timing lines, checkpoint gauge. */
+  function updateCockpit(camTarget: Car | undefined, domUpdateDue: boolean) {
+    // the controls mimic the followed car, hidden while it is dead
+    if (domUpdateDue) {
+      cockpit.show(
+        camTarget && !lastFollowed?.damaged ? camTarget.color : null,
+      );
+    }
+    if (camTarget) {
+      const c = camTarget.controls;
+      drawGamepadControls(cockpit.ctx, {
+        x: c.right - c.left,
+        y: c.throttle,
+        color: camTarget.color,
+      });
+      if (domUpdateDue) {
+        speedo.set(Math.hypot(camTarget.vx, camTarget.vy));
+        lapsEl.textContent = `lap ${Math.min(
+          camTarget.laps + 1,
+          config.LAPS_PER_SEED,
+        )}/${config.LAPS_PER_SEED}`;
+        lapFramesEl.textContent = `lap ${camTarget.framesSinceLapStart}f`;
+        totalFramesEl.textContent = `total ${
+          camTarget.totalRaceFrames + camTarget.framesSinceLapStart
+        }f`;
+        updateFocusedTiming(camTarget);
+        cockpit.gauge?.set(
+          camTarget.checkpointFramesRemaining / config.CHECKPOINT_BUDGET_FRAMES,
+          camTarget.checkpointFramesRemaining,
+        );
+      }
+    }
+  }
+
+  /** Draws the world: track, checkpoints, obstacles, collision radii and
+   *  cars, culled against the rotated camera view box. */
+  function drawWorld(camTarget: Car | undefined, cameraAngle: number) {
+    carCtx.save();
+    // Paint the screen-space background before rotating the world, otherwise
+    // the corners of a rotated viewport can expose the old frame.
+    carCtx.fillStyle = config.PLANE_COLOR;
+    carCtx.fillRect(0, 0, carCanvas.width, carCanvas.height);
+    carCtx.translate(carCanvas.width / 2, carCanvas.height / 2);
+    carCtx.rotate(cameraAngle);
+    carCtx.translate(-camX, -camY);
+
+    race.circuit.draw(carCtx);
+    const nextCheckpoint = camTarget
+      ? race.circuit.checkpoints[camTarget.nextCheckpoint]
+      : undefined;
+    // Compute the world view box once up front: checkpoints and obstacles
+    // are culled against it, and the car loop below reuses the same bounds.
+    // A rotated screen rectangle has a larger axis-aligned world bounding
+    // box, so keep the margin conservative so geometry never pops at corners.
+    const viewMargin = 50;
+    const sinCamera = Math.abs(Math.sin(cameraAngle));
+    const cosCamera = Math.abs(Math.cos(cameraAngle));
+    const viewHalfWidth =
+      (carCanvas.width * cosCamera + carCanvas.height * sinCamera) / 2;
+    const viewHalfHeight =
+      (carCanvas.width * sinCamera + carCanvas.height * cosCamera) / 2;
+    const viewMinX = camX - viewHalfWidth - viewMargin;
+    const viewMaxX = camX + viewHalfWidth + viewMargin;
+    const viewMinY = camY - viewHalfHeight - viewMargin;
+    const viewMaxY = camY + viewHalfHeight + viewMargin;
+    for (let i = 0; i < race.circuit.checkpoints.length; i++) {
+      const checkpoint = race.circuit.checkpoints[i];
+      if (
+        checkpoint.maxX < viewMinX ||
+        checkpoint.minX > viewMaxX ||
+        checkpoint.maxY < viewMinY ||
+        checkpoint.minY > viewMaxY
+      )
+        continue;
+      checkpoint.draw(carCtx, checkpoint === nextCheckpoint);
+    }
+    for (let i = 0; i < race.circuit.obstacles.length; i++) {
+      const obstacle = race.circuit.obstacles[i];
+      const aabb = obstacle.aabb;
+      if (
+        aabb.maxX < viewMinX ||
+        aabb.minX > viewMaxX ||
+        aabb.maxY < viewMinY ||
+        aabb.minY > viewMaxY
+      )
+        continue;
+      obstacle.draw(carCtx);
+    }
+    // Show the predictive collision radius only when the followed car's
+    // current sensor fan can see the moving obstacle.
+    const followedSensor = camTarget?.sensor;
+    if (followedSensor) {
+      for (const obstacle of race.circuit.obstacles) {
+        if (
+          obstacle.type !== 'moving' ||
+          !followedSensor.isObstacleInView(obstacle)
+        ) {
+          continue;
+        }
+        const distance = Math.hypot(
+          obstacle.x - followedSensor.car.x,
+          obstacle.y - followedSensor.car.y,
+        );
+        obstacle.drawCollisionRadius(carCtx, distance);
+      }
+    }
+    // the human car draws last, above every other car, no sensor fan
+    const corpseNow = gameNow();
+    drawBudget.begin(state.cars.length);
+    for (let i = 0; i < state.cars.length; i++) {
+      const car = state.cars[i];
+      if (car === state.human) continue;
+      const keep = car === camTarget || car.brain.mutationIndex === 0;
+      const box = car.aabb;
+      if (
+        !keep &&
+        (box.maxX < viewMinX ||
+          box.minX > viewMaxX ||
+          box.maxY < viewMinY ||
+          box.minY > viewMaxY ||
+          !drawBudget.consume())
+      )
+        continue;
+      if (car.damaged) {
+        // fade from 50% opacity to 0 over DEAD_LIFETIME
+        carCtx.globalAlpha =
+          0.5 *
+          Math.max(0, 1 - (corpseNow - car.deathTime) / config.DEAD_LIFETIME);
+      } else {
+        carCtx.globalAlpha = i === 0 || !car.useAI ? 1 : 0.3;
+      }
+      car.draw(carCtx, car === camTarget);
+    }
+    drawBudget.end();
+    if (state.human) {
+      carCtx.globalAlpha = 1;
+      state.human.draw(carCtx, false);
+    }
+    carCtx.globalAlpha = 1;
+
+    carCtx.restore();
+  }
+
+  /** The trainer panel sync plus the inline brain stats block (KeyS). */
+  function syncPanel(camTarget: Car | undefined, domUpdateDue: boolean) {
+    panel.syncFollowed(neuralVisualizer, camTarget);
+    // The KeyS shortcut toggles the stats, now an inline DOM block in the cockpit.
+    if (domUpdateDue) {
+      const followed = camTarget?.brain;
+      const statsOn = neuralVisualizer.renderStats;
+      cockpit.stats.classList.toggle('hidden', !statsOn || !followed);
+      if (statsOn && followed && camTarget)
+        updateBrainStats(followed, camTarget);
+    }
+  }
 
   /** car buttons stay filled with their car color while the category
    *  races, and turn to an outline once its last car is dead */
