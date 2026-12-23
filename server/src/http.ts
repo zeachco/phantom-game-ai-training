@@ -384,7 +384,7 @@ async function handleVerify(
   req: Request,
   scoreId: string,
   body: Record<string, unknown>,
-): Promise<unknown> {
+): Promise<ScoreDoc> {
   const verifierId = requireClientId(req, body);
   const confirmed = body.confirmedScore;
   if (typeof confirmed !== 'number' || !Number.isFinite(confirmed)) {
@@ -552,7 +552,9 @@ async function route(req: Request): Promise<Response> {
       throw badRequest('malformed score id encoding');
     }
     const doc = await handleVerify(req, scoreId, body);
-    return json(doc, 201);
+    // The answer goes to the verifier, not to the client that submitted the
+    // score, so it carries no client ids (same rule as the public listings).
+    return json(publicScore(doc), 201);
   }
 
   throw new HttpError(404, 'not found');

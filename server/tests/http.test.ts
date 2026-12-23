@@ -501,11 +501,13 @@ test('verify marks a confirmed score as verified', async () => {
   const body = (await res.json()) as {
     verified: boolean;
     replayedScore: number;
-    verifiedBy: string;
   };
   expect(body.verified).toBe(true);
   expect(body.replayedScore).toBe(100);
-  expect(body.verifiedBy).toBe(VERIFIER);
+  // The verifier is not the claimant, so the answer must not carry the
+  // stored doc's client ids.
+  expect(body).not.toHaveProperty('clientId');
+  expect(body).not.toHaveProperty('verifiedBy');
 });
 
 test('verify rejects the claimant verifying their own score', async () => {
