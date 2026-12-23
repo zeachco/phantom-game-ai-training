@@ -19,9 +19,7 @@ describe('populationLine', () => {
     );
     // a ratio above 1 (more living than total, a transient state) is capped
     // at the full-survival hue
-    expect(populationLine(5, 4, 'cars').color).toBe(
-      'hsla(360, 100%, 50%, 1)',
-    );
+    expect(populationLine(5, 4, 'cars').color).toBe('hsla(360, 100%, 50%, 1)');
   });
 
   test('renders the zero-ratio color when the population is empty', () => {
