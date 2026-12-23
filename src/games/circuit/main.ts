@@ -16,7 +16,6 @@ import {
   createSpeedo,
   updateTimingLine,
 } from '../../utilities/cockpit';
-import { getColorScale } from '../../utilities/colors';
 import {
   createCanvas,
   createFrameMeter,
@@ -35,7 +34,7 @@ import {
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
-import { createScoreBoard } from '../../utilities/scoreBoard';
+import { createScoreBoard, populationLine } from '../../utilities/scoreBoard';
 import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
@@ -398,12 +397,7 @@ export default async (state: typeof defaultState) => {
         timingBoard.update();
         trackScoreBoard.update(race.seed);
         scoreBoard.update(
-          {
-            text: `${state.living}/${state.population} cars`,
-            color: getColorScale(
-              Math.min(1, state.living / Math.max(1, state.population)),
-            ),
-          },
+          populationLine(state.living, state.population, 'cars'),
           scoreBoardRows(state),
         );
         updateFollowButtons();
@@ -431,9 +425,7 @@ export default async (state: typeof defaultState) => {
       }
 
       // the car canvas keeps whatever width the open panel leaves
-      const carWidth = panel.isOpen()
-        ? window.innerWidth - panel.panelWidth()
-        : window.innerWidth;
+      const carWidth = panel.contentWidth();
       resizeCanvas(carCanvas, carCtx, carWidth, window.innerHeight);
       const camTarget = followedCar();
       const carUpFollow = followForced || humanFollow;

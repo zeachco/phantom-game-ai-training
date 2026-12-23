@@ -6,7 +6,6 @@ import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { brainStatsLines } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import { createCockpit } from '../../utilities/cockpit';
-import { getColorScale } from '../../utilities/colors';
 import {
   createCanvas,
   createFrameMeter,
@@ -22,7 +21,7 @@ import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
 import { brainKey } from '../../utilities/groupScores';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
-import { createScoreBoard } from '../../utilities/scoreBoard';
+import { createScoreBoard, populationLine } from '../../utilities/scoreBoard';
 import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
@@ -292,9 +291,7 @@ export default async (state: typeof defaultState) => {
       }
 
       // the game canvas keeps whatever width the open panel leaves
-      const gameWidth = panel.isOpen()
-        ? window.innerWidth - panel.panelWidth()
-        : window.innerWidth;
+      const gameWidth = panel.contentWidth();
       resizeCanvas(gameCanvas, gameCtx, gameWidth, window.innerHeight);
 
       // camera: the whole tower width always fits and centers the followed
@@ -381,12 +378,7 @@ export default async (state: typeof defaultState) => {
         );
         platformValue.textContent = String(followed?.bestPlatform ?? 0);
         scoreBoard.update(
-          {
-            text: `${state.living}/${state.population} climbers`,
-            color: getColorScale(
-              Math.min(1, state.living / Math.max(1, state.population)),
-            ),
-          },
+          populationLine(state.living, state.population, 'climbers'),
           scoreBoardRows(state),
         );
       }

@@ -14,7 +14,6 @@ import {
   createSpeedo,
   updateTimingLine,
 } from '../../utilities/cockpit';
-import { getColorScale } from '../../utilities/colors';
 import {
   createFrameMeter,
   gameStage,
@@ -29,7 +28,7 @@ import {
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
-import { createScoreBoard } from '../../utilities/scoreBoard';
+import { createScoreBoard, populationLine } from '../../utilities/scoreBoard';
 import { trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
@@ -421,9 +420,7 @@ export default async (state: CaveState) => {
    *  circuit game. */
   let viewWidth = window.innerWidth;
   function layoutViewport() {
-    const next = panel.isOpen()
-      ? window.innerWidth - panel.panelWidth()
-      : window.innerWidth;
+    const next = panel.contentWidth();
     if (next !== viewWidth) {
       viewWidth = next;
       renderer.setSize(next, window.innerHeight);
@@ -556,12 +553,7 @@ export default async (state: CaveState) => {
       );
       race.refreshLeaderboard();
       scoreBoard.update(
-        {
-          text: `${state.living}/${state.balls.length} balls`,
-          color: getColorScale(
-            Math.min(1, state.living / Math.max(1, state.balls.length)),
-          ),
-        },
+        populationLine(state.living, state.balls.length, 'balls'),
         scoreBoardRows(state),
       );
       if (!isFollowedAlive) return;

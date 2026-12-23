@@ -1,4 +1,5 @@
 import { layerColor } from './ai/colors';
+import { getColorScale } from './colors';
 import { escapeHtml } from './dom';
 
 export interface ScoreBoardRow {
@@ -132,6 +133,24 @@ export function scoreBoardRows(options: {
       };
     },
   });
+}
+
+/**
+ * The bold alive/total line every board shows, e.g. "12/40 cars": the count
+ * text plus its color, the survival ratio swept through the hue wheel so a
+ * changing population reads as a changing color. Shared by the four games so
+ * the line cannot drift between them; `total` of 0 renders the zero-ratio
+ * color.
+ */
+export function populationLine(
+  living: number,
+  total: number,
+  unit: string,
+): { text: string; color: string } {
+  return {
+    text: `${living}/${total} ${unit}`,
+    color: getColorScale(total > 0 ? Math.min(1, living / total) : 0),
+  };
 }
 
 /**

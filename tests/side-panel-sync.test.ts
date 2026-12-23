@@ -117,6 +117,8 @@ function stubEnvironment(): () => void {
       removeEventListener: () => {},
       // env.ts reads the demo flag from the query string at module load
       location: { search: '' },
+      // contentWidth() sizes the game canvas against this
+      innerWidth: 1280,
     },
   });
   return () => {
@@ -287,6 +289,27 @@ describe('side panel syncFollowed', () => {
       });
       toggleButton(panel).onclick();
       expect(collectTexts(panel.groupPanel.el as AnyEl)).toContain('G5');
+    } finally {
+      restore();
+    }
+  });
+
+  test('contentWidth gives the game the window minus the opened panel', async () => {
+    const restore = stubEnvironment();
+    try {
+      const { createSidePanel } = await import('../src/utilities/sidePanel');
+      const panel = createSidePanel({
+        groupActions: panelOptions(),
+        content: document.createElement('div'),
+      });
+
+      // closed: the game keeps the whole window
+      expect(panel.contentWidth()).toBe(1280);
+
+      toggleButton(panel).onclick();
+      // open: the panel takes min(75% of 1280, 640) = 640
+      expect(panel.panelWidth()).toBe(640);
+      expect(panel.contentWidth()).toBe(1280 - 640);
     } finally {
       restore();
     }

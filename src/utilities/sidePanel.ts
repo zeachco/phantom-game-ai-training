@@ -81,6 +81,10 @@ interface SidePanel {
   isOpen(): boolean;
   /** the width the open panel takes out of the viewport */
   panelWidth(): number;
+  /** the viewport width left for the game: the full window while closed,
+   *  the window minus the panel while open. The games size their canvas and
+   *  camera with this every frame. */
+  contentWidth(): number;
   /** paint the running/dead button states; 'all' runs whenever anyAlive */
   setRunning(running: Set<string>, anyAlive: boolean): void;
   /** the 4:3 brain preview, resized to fit its wrapper */
@@ -288,11 +292,15 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
     groupPanel.drawLossGraph(followed?.distill?.distiller?.lossHistory ?? null);
   };
 
+  const panelWidth = () =>
+    Math.round(Math.min(window.innerWidth * PANEL_RATIO, PANEL_MAX_WIDTH));
+
   return {
     el,
     isOpen: () => open,
-    panelWidth: () =>
-      Math.round(Math.min(window.innerWidth * PANEL_RATIO, PANEL_MAX_WIDTH)),
+    panelWidth,
+    contentWidth: () =>
+      open ? window.innerWidth - panelWidth() : window.innerWidth,
     setRunning,
     network,
     syncFollowed,

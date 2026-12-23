@@ -15,7 +15,6 @@ import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { mutationLabel } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import { createCockpit } from '../../utilities/cockpit';
-import { getColorScale } from '../../utilities/colors';
 import {
   createCanvas,
   createFrameMeter,
@@ -30,7 +29,7 @@ import { inFollowCategory, runningGroupKeys } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
-import { createScoreBoard } from '../../utilities/scoreBoard';
+import { createScoreBoard, populationLine } from '../../utilities/scoreBoard';
 import { bestSavedModelScore } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
@@ -529,14 +528,7 @@ export default async (state: typeof defaultState) => {
     // the followed car; both only touch the DOM on a HUD tick.
     if (domUpdateDue) {
       scoreBoard.update(
-        {
-          text: `${state.living}/${state.sortedCars.length} cars`,
-          color: getColorScale(
-            state.sortedCars.length
-              ? state.living / state.sortedCars.length
-              : 0,
-          ),
-        },
+        populationLine(state.living, state.sortedCars.length, 'cars'),
         scoreEntries(state),
       );
       cockpit.show(camTarget ? camTarget.color : null);
