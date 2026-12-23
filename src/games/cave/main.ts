@@ -7,7 +7,7 @@ import {
 import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
-import { brainStatsLines } from '../../utilities/ai/brainStats';
+import { followedStatsLines } from '../../utilities/ai/brainStats';
 import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import {
   createCockpit,
@@ -28,10 +28,9 @@ import {
 } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import type { GroupActionsOptions } from '../../utilities/groupActions';
-import { brainKey } from '../../utilities/groupScores';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard } from '../../utilities/scoreBoard';
-import { bestOnSeed, trainerPanelScores } from '../../utilities/scoreRecords';
+import { trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
@@ -593,13 +592,12 @@ export default async (state: CaveState) => {
       );
 
       // the group's live score store, so a mixed ball reads the mixed record
-      const followedGroup = race.groups.find(
-        (group) => group.key === brainKey(followed.brain, followed.brainLayers),
-      );
       cockpit.setStats(
-        brainStatsLines(
+        followedStatsLines(
           followed.brain,
-          bestOnSeed(followedGroup?.scores ?? null, race.seed),
+          followed.brainLayers,
+          race.groups,
+          race.seed,
         ),
       );
     }
