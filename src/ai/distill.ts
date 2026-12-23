@@ -159,7 +159,7 @@ export function distillStep(
  * the teacher-swap reset, the decayed frame counter, the probe distiller,
  * and the error capture. Entities reach it through a DistillState holder.
  */
-export class DistillDriver {
+class DistillDriver {
   /** frames this entity has been distilling, the step decays over them */
   public teacherFrames = 0;
   /** the probe data of its training run, built on the first distilled frame */

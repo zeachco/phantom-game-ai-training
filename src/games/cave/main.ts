@@ -8,7 +8,7 @@ import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { followedStatsLines } from '../../utilities/ai/brainStats';
-import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
+import { layerColor } from '../../utilities/ai/colors';
 import {
   createCockpit,
   createSpeedo,
@@ -26,10 +26,12 @@ import {
   runningGroupKeys,
 } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
-import type { GroupActionsOptions } from '../../utilities/groupActions';
+import {
+  type GroupActionsOptions,
+  raceGroupActions,
+} from '../../utilities/groupActions';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard, populationLine } from '../../utilities/scoreBoard';
-import { trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
@@ -156,28 +158,17 @@ export default async (state: CaveState) => {
   });
 
   // group actions + trainer readouts, shown while a brain group is followed
-  const groupActions: GroupActionsOptions = {
+  const groupActions: GroupActionsOptions = raceGroupActions({
     game: 'cave',
     io,
-    label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
-    groupColor: (v) =>
-      v === 'mixed' ? MIXED_COLOR : layerColor(v, config.MAX_NETWORK_LAYERS),
-    ...trainerPanelScores('cave'),
+    maxNetworkLayers: config.MAX_NETWORK_LAYERS,
     resetLocal: resetBrainSaves,
+    getRace: () => race,
     reinitialize: () => {
       race.initialize();
       followTarget.reset();
     },
-    groups: [1, 2, 3, 4, 5, 6, 7, 8, 9, 'mixed'],
-    trainFrom: (v) => {
-      const key = v === 'mixed' ? 'mixed' : String(v);
-      return race.groups.find((group) => group.key === key)?.trainFrom ?? null;
-    },
-    setTrainFrom: (v, target) => {
-      race.setTrainFrom(v, target);
-    },
-    teacherScore: (v) => race.teacherScore(v),
-  };
+  });
 
   const legend = document.createElement('div');
   legend.className = 'side-panel-legend';

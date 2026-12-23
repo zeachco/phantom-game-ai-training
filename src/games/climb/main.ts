@@ -18,10 +18,12 @@ import {
 import { drawGamepadControls } from '../../utilities/driveIndicators';
 import { runningGroupKeys } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
-import type { GroupActionsOptions } from '../../utilities/groupActions';
+import {
+  type GroupActionsOptions,
+  raceGroupActions,
+} from '../../utilities/groupActions';
 import { makeResetBrainSaves } from '../../utilities/resetBrainSaves';
 import { createScoreBoard, populationLine } from '../../utilities/scoreBoard';
-import { trainerPanelScores } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
@@ -72,25 +74,14 @@ export default async (state: typeof defaultState) => {
   });
 
   // group actions + trainer readouts, shown while a brain group is followed
-  const groupActions: GroupActionsOptions = {
+  const groupActions: GroupActionsOptions = raceGroupActions({
     game: 'climb',
     io,
-    label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
-    groupColor: (v) =>
-      v === 'mixed' ? MIXED_COLOR : layerColor(v, config.MAX_NETWORK_LAYERS),
-    ...trainerPanelScores('climb'),
+    maxNetworkLayers: config.MAX_NETWORK_LAYERS,
     resetLocal: resetBrainSaves,
+    getRace: () => race,
     reinitialize: () => race.initialize(),
-    groups: [1, 2, 3, 4, 5, 6, 7, 8, 9, 'mixed'],
-    trainFrom: (v) => {
-      const key = v === 'mixed' ? 'mixed' : String(v);
-      return race.groups.find((group) => group.key === key)?.trainFrom ?? null;
-    },
-    setTrainFrom: (v, target) => {
-      race.setTrainFrom(v, target);
-    },
-    teacherScore: (v) => race.teacherScore(v),
-  };
+  });
 
   const about = document.createElement('div');
   about.className = 'side-panel-about';

@@ -17,6 +17,8 @@ import {
   fetchRemoteModel,
   lastSyncAt,
 } from '../ai/serverSync';
+import { layerColor, MIXED_COLOR } from './ai/colors';
+import { trainerPanelScores } from './scoreRecords';
 import { showToast } from './toast';
 
 /** The server group key for a follow value: '1'..'9' or 'mixed'. The key
@@ -84,6 +86,55 @@ export interface GroupActionsOptions {
    * this from its syncFollowed state; games do not pass it.
    */
   displayedGroup?: () => number | 'mixed' | null;
+}
+
+/** The race-side surface raceGroupActions wires: every seed game's Race
+ *  class provides it through RaceBase. */
+interface RaceGroupSource {
+  groups: { key: string; trainFrom: number | 'mixed' | null }[];
+  setTrainFrom(value: number | 'mixed', target: number | 'mixed' | null): void;
+  teacherScore(value: number | 'mixed'): number | null;
+}
+
+/**
+ * The group-actions block of the seed games (cave, circuit, climb): the
+ * parts that are identical in every game — labels, group colors, the group
+ * list, the train-from wiring over the race — live here, so each game only
+ * passes what really differs: its name, its io, the local reset, the race
+ * accessor, and the restart hook (cave also resets its follow target).
+ */
+export function raceGroupActions(options: {
+  game: string;
+  io: GroupActionsOptions['io'];
+  /** the game's max network layers, for the layer colors */
+  maxNetworkLayers: number;
+  resetLocal: (value: number | 'mixed') => boolean;
+  /** the race the panel drives; undefined until the race is constructed */
+  getRace: () => RaceGroupSource | undefined;
+  /** restart the race so an imported remote brain is picked up */
+  reinitialize: () => void;
+}): GroupActionsOptions {
+  return {
+    game: options.game,
+    io: options.io,
+    label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
+    groupColor: (v) =>
+      v === 'mixed' ? MIXED_COLOR : layerColor(v, options.maxNetworkLayers),
+    ...trainerPanelScores(options.game),
+    resetLocal: options.resetLocal,
+    reinitialize: options.reinitialize,
+    groups: [1, 2, 3, 4, 5, 6, 7, 8, 9, 'mixed'] as (number | 'mixed')[],
+    trainFrom: (v) => {
+      const race = options.getRace();
+      if (!race) return null;
+      const key = v === 'mixed' ? 'mixed' : String(v);
+      return race.groups.find((group) => group.key === key)?.trainFrom ?? null;
+    },
+    setTrainFrom: (v, target) => {
+      options.getRace()?.setTrainFrom(v, target);
+    },
+    teacherScore: (v) => options.getRace()?.teacherScore(v) ?? null,
+  };
 }
 
 export interface GroupActions {
