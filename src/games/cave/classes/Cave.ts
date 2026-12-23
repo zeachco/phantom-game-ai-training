@@ -1,21 +1,14 @@
 import * as THREE from 'three';
-import { mulberry32 } from '../../../utilities/math';
 import caveWallTextureUrl from '../assets/cave-wall.jpg';
 import obstacleRockTextureUrl from '../assets/obstacle-rock.jpg';
-import { caveHash, LEN, PER, SAMPLES, SIDES, TWO_PI } from './CaveGeometry';
+import { CaveCenterline } from './CaveCenterline';
+import { LEN, PER, type Pt, SAMPLES, SIDES, TWO_PI } from './CaveGeometry';
 import { CaveRocks } from './CaveRocks';
 import { CaveTerrain, type FeatureCell } from './CaveTerrain';
 import { CaveWalls, type WallBounds } from './CaveWalls';
 import { config } from './Config';
 import { PathCheck } from './PathCheck';
 import type { WallContact } from './WallSolid';
-
-/** plain 3D point, no allocation churn in the query hot paths */
-export interface Pt {
-  x: number;
-  y: number;
-  z: number;
-}
 
 /** one streamed segment: control points at both ends plus precomputed
  *  samples of the centerline, its frame and its base radius */
@@ -80,12 +73,8 @@ export class Cave {
 
   /** active chunks with their meshes, keyed by chunk index */
   #chunks = new Map<number, ChunkData>();
-  /** centerline control points, grown one per chunk and trimmed on removal */
-  #control: { p: Pt; d: Pt }[] = [];
-  /** The spawn lies in chunk 0, whose controls stay available after streaming. */
-  #spawnControls: { p: Pt; d: Pt }[] = [];
-  /** chunk index of #control[0], the array is trimmed as chunks are removed */
-  #controlOffset = 0;
+  /** the seeded centerline: control points, Hermite sampling, trimming */
+  #centerline: CaveCenterline;
   /** the terrain radius model: how rough the rock is at an arc position and
    *  a tube angle, seeded from the cave seed */
   #terrain: CaveTerrain;
@@ -104,6 +93,7 @@ export class Cave {
     this.seed = seed;
     this.#terrain = new CaveTerrain(seed);
     this.difficulty = this.#terrain.difficulty;
+    this.#centerline = new CaveCenterline(seed, this.difficulty);
     this.bandHalfWidth = this.#terrain.bandHalfWidth;
     this.rampChance = this.#terrain.rampChance;
 
@@ -143,116 +133,12 @@ export class Cave {
     this.#coinMaterial = new THREE.MeshBasicMaterial({
       color: new THREE.Color(config.CAVE_COIN_COLOR),
     });
-    this.#generateControl(0);
     this.#pathCheck.run(
       this,
       config.SPAWN_OFFSET +
         config.GATES_PER_SEED * config.GATE_SPACING +
         config.CAVE_FEATURE_CELL * 2,
     );
-  }
-
-  /** grow the control line: the next chunk starts where this one ends, in
-   *  the current direction, and turns it by a seeded random angle. A y
-   *  damping keeps the cave from ever diving straight down. */
-  #generateControl(index: number) {
-    const local = index - this.#controlOffset;
-    if (local < this.#control.length) return;
-    let p: Pt;
-    let d: Pt;
-    if (index === 0) {
-      p = { x: 0, y: 0, z: 0 };
-      d = { x: 0, y: 0, z: -1 };
-    } else {
-      const prev = this.#control[local - 1];
-      const rng = mulberry32(caveHash(this.seed, index));
-      // a random rotation axis, rerolled when it lands near zero
-      let ax = rng() * 2 - 1;
-      let ay = rng() * 2 - 1;
-      let az = rng() * 2 - 1;
-      const alen = Math.sqrt(ax * ax + ay * ay + az * az);
-      if (alen < 1e-3) {
-        ax = 1;
-        ay = 0;
-        az = 0;
-      } else {
-        ax /= alen;
-        ay /= alen;
-        az /= alen;
-      }
-      const maxAngle =
-        config.CAVE_TURN_BASE + config.CAVE_TURN_GROWTH * this.difficulty;
-      const angle = maxAngle * (0.35 + 0.65 * rng());
-      d = { x: 0, y: 0, z: 0 };
-      rotateAroundAxis(prev.d, ax, ay, az, angle, d);
-      d.y *= 0.9; // gentle: the cave undulates, it never plunges
-      const dlen = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z) || 1;
-      d.x /= dlen;
-      d.y /= dlen;
-      d.z /= dlen;
-      p = {
-        x: prev.p.x + prev.d.x * LEN,
-        y: prev.p.y + prev.d.y * LEN,
-        z: prev.p.z + prev.d.z * LEN,
-      };
-    }
-    const control = { p, d };
-    this.#control.push(control);
-    if (index < 2) this.#spawnControls[index] = control;
-  }
-
-  #ensureControl(index: number) {
-    while (index - this.#controlOffset >= this.#control.length)
-      this.#generateControl(this.#controlOffset + this.#control.length);
-  }
-
-  #controlAt(i: number) {
-    return i < this.#controlOffset
-      ? this.#spawnControls[i]
-      : this.#control[i - this.#controlOffset];
-  }
-
-  /** Hermite centerline point of chunk i at normalized t, into out */
-  #centerInChunk(i: number, t: number, out: Pt) {
-    this.#ensureControl(i + 1);
-    const a = this.#controlAt(i);
-    const b = this.#controlAt(i + 1);
-    const t2 = t * t;
-    const t3 = t2 * t;
-    const h00 = 2 * t3 - 3 * t2 + 1;
-    const h10 = t3 - 2 * t2 + t;
-    const h01 = -2 * t3 + 3 * t2;
-    const h11 = t3 - t2;
-    out.x = h00 * a.p.x + h10 * a.d.x * LEN + h01 * b.p.x + h11 * b.d.x * LEN;
-    out.y = h00 * a.p.y + h10 * a.d.y * LEN + h01 * b.p.y + h11 * b.d.y * LEN;
-    out.z = h00 * a.p.z + h10 * a.d.z * LEN + h01 * b.p.z + h11 * b.d.z * LEN;
-  }
-
-  /** Hermite centerline tangent (normalized) of chunk i at normalized t */
-  #tangentInChunk(i: number, t: number, out: Pt) {
-    this.#ensureControl(i + 1);
-    const a = this.#controlAt(i);
-    const b = this.#controlAt(i + 1);
-    const t2 = t * t;
-    const dx =
-      (6 * t2 - 6 * t) * a.p.x +
-      (3 * t2 - 4 * t + 1) * a.d.x * LEN +
-      (-6 * t2 + 6 * t) * b.p.x +
-      (3 * t2 - 2 * t) * b.d.x * LEN;
-    const dy =
-      (6 * t2 - 6 * t) * a.p.y +
-      (3 * t2 - 4 * t + 1) * a.d.y * LEN +
-      (-6 * t2 + 6 * t) * b.p.y +
-      (3 * t2 - 2 * t) * b.d.y * LEN;
-    const dz =
-      (6 * t2 - 6 * t) * a.p.z +
-      (3 * t2 - 4 * t + 1) * a.d.z * LEN +
-      (-6 * t2 + 6 * t) * b.p.z +
-      (3 * t2 - 2 * t) * b.d.z * LEN;
-    const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    out.x = dx / len;
-    out.y = dy / len;
-    out.z = dz / len;
   }
 
   /** Load one of the bundled photo textures. The load is asynchronous, so
@@ -323,25 +209,17 @@ export class Cave {
 
   /** centerline point at arc s, into out */
   center(s: number, out: Pt) {
-    const i = Math.max(0, Math.floor(s / LEN));
-    this.#centerInChunk(i, Math.min(1, (s - i * LEN) / LEN), out);
-    return out;
+    return this.#centerline.center(s, out);
   }
 
   /** centerline tangent at arc s, normalized, into out */
   tangent(s: number, out: Pt) {
-    const i = Math.max(0, Math.floor(s / LEN));
-    this.#tangentInChunk(i, Math.min(1, (s - i * LEN) / LEN), out);
-    return out;
+    return this.#centerline.tangent(s, out);
   }
 
-  /** the tube frame at arc s: tangent, normal and binormal. The normal is a
-   *  pure function of the tangent (world-up anchored), so the frame is
-   *  continuous across chunk borders without any carried state */
+  /** the tube frame at arc s: tangent, normal and binormal */
   frame(s: number, outT: Pt, outN: Pt, outB: Pt) {
-    this.tangent(s, outT);
-    this.#frameFromTangent(outT, outN, outB);
-    return { t: outT, n: outN, b: outB };
+    return this.#centerline.frame(s, outT, outN, outB);
   }
 
   /** surface point at (arc, angle), into out */
@@ -655,7 +533,7 @@ export class Cave {
     const t = this.tangent(s, { x: 0, y: 0, z: 0 });
     const n = { x: 0, y: 0, z: 0 };
     const b = { x: 0, y: 0, z: 0 };
-    this.#frameFromTangent(t, n, b);
+    this.#centerline.frameFromTangent(t, n, b);
     const floorRadius = this.radius(s, Math.PI);
     const lateralOffset = lateral * floorRadius * 0.45;
     const floorY = (c.y - n.y * floorRadius) * config.CAVE_VERTICAL_SCALE;
@@ -717,13 +595,13 @@ export class Cave {
   /** the first retained control chunk as an arc position: nothing behind it
    *  may be queried, the wall rays skip those slabs */
   firstRetainedS(): number {
-    return this.#controlOffset * LEN;
+    return this.#centerline.firstRetainedS();
   }
 
   /** the same bound as a rock-mesh row index: rows behind it are not meshed,
    *  the rock queries skip them */
   firstRetainedRow(): number {
-    return this.#controlOffset * SAMPLES;
+    return this.#centerline.firstRetainedRow();
   }
 
   /** The depth factor, public for the HUD and the tests. */
@@ -764,12 +642,8 @@ export class Cave {
     this.#rocks.pruneCaches(minChunk, maxChunk);
     this.#terrain.pruneCaches(minChunk, maxChunk);
     this.#walls.pruneCaches(minChunk, maxChunk);
-    // the control line only needs to reach one chunk past the meshed range,
-    // trim what fell behind, the remaining control points are absolute
-    while (this.#controlOffset < minChunk && this.#control.length > 1) {
-      this.#control.shift();
-      this.#controlOffset++;
-    }
+    // the control line only needs to reach one chunk past the meshed range
+    this.#centerline.trimTo(minChunk);
     // spin the coins around the floor normal so they read as pickups
     for (const chunk of this.#chunks.values()) {
       for (const coin of chunk.coins) {
@@ -805,7 +679,7 @@ export class Cave {
 
   /** precompute the sample table and build the tube mesh of one chunk */
   #buildChunk(index: number) {
-    this.#ensureControl(index + 1);
+    this.#centerline.ensureControl(index + 1);
 
     const samples = new Float32Array((SAMPLES + 1) * 13);
     const point: Pt = { x: 0, y: 0, z: 0 };
@@ -814,9 +688,9 @@ export class Cave {
     const b: Pt = { x: 0, y: 0, z: 0 };
     for (let j = 0; j <= SAMPLES; j++) {
       const s = index * LEN + j * PER;
-      this.#centerInChunk(index, j / SAMPLES, point);
-      this.#tangentInChunk(index, j / SAMPLES, t);
-      this.#frameFromTangent(t, n, b);
+      this.#centerline.centerInChunk(index, j / SAMPLES, point);
+      this.#centerline.tangentInChunk(index, j / SAMPLES, t);
+      this.#centerline.frameFromTangent(t, n, b);
       const o = j * 13;
       samples[o] = point.x;
       samples[o + 1] = point.y;
@@ -920,7 +794,7 @@ export class Cave {
       const n: Pt = { x: 0, y: 0, z: 0 };
       const b: Pt = { x: 0, y: 0, z: 0 };
       this.tangent(gs, t);
-      this.#frameFromTangent(t, n, b);
+      this.#centerline.frameFromTangent(t, n, b);
       const c = this.centerAt(gs, { x: 0, y: 0, z: 0 });
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(
@@ -979,7 +853,7 @@ export class Cave {
         const cn: Pt = { x: 0, y: 0, z: 0 };
         const cb: Pt = { x: 0, y: 0, z: 0 };
         this.tangent(coin.centerS, ct);
-        this.#frameFromTangent(ct, cn, cb);
+        this.#centerline.frameFromTangent(ct, cn, cb);
         const coinMesh = new THREE.Mesh(this.#coinGeometry, this.#coinMaterial);
         coinMesh.position.set(
           at.x + dx * lift,
@@ -1006,41 +880,13 @@ export class Cave {
     return chunk;
   }
 
-  /** frame from a known tangent: world-up anchored normal, right-handed binormal */
-  #frameFromTangent(t: Pt, n: Pt, b: Pt) {
-    let ux = 0;
-    let uy = 1;
-    let uz = 0;
-    if (Math.abs(t.y) > 0.93) {
-      ux = 1;
-      uy = 0;
-      uz = 0;
-    }
-    const dot = t.x * ux + t.y * uy + t.z * uz;
-    let nx = ux - t.x * dot;
-    let ny = uy - t.y * dot;
-    let nz = uz - t.z * dot;
-    const nlen = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-    nx /= nlen;
-    ny /= nlen;
-    nz /= nlen;
-    n.x = nx;
-    n.y = ny;
-    n.z = nz;
-    b.x = t.y * nz - t.z * ny;
-    b.y = t.z * nx - t.x * nz;
-    b.z = t.x * ny - t.y * nx;
-  }
-
   /** dispose every chunk mesh and material, used when the whole cave is
    *  regenerated. The cave is not reusable after this. */
   dispose() {
     this.#removeDebugPath();
     for (const chunk of [...this.#chunks.values()]) this.#removeChunk(chunk);
     this.#chunks.clear();
-    this.#control.length = 0;
-    this.#spawnControls.length = 0;
-    this.#controlOffset = 0;
+    this.#centerline.clear();
     this.#terrain.clearFeatureCells();
     this.#walls.dispose();
     this.#rocks.clear();
@@ -1051,34 +897,4 @@ export class Cave {
     this.#coinGeometry.dispose();
     this.#coinMaterial.dispose();
   }
-}
-
-/** rotate the unit vector v around the unit axis (ax,ay,az) by angle,
- *  written into out. Rodrigues, no allocations. */
-function rotateAroundAxis(
-  v: Pt,
-  ax: number,
-  ay: number,
-  az: number,
-  angle: number,
-  out: Pt,
-) {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  const t = 1 - c;
-  const vx = v.x;
-  const vy = v.y;
-  const vz = v.z;
-  out.x =
-    (t * ax * ax + c) * vx +
-    (t * ax * ay - s * az) * vy +
-    (t * ax * az + s * ay) * vz;
-  out.y =
-    (t * ax * ay + s * az) * vx +
-    (t * ay * ay + c) * vy +
-    (t * ay * az - s * ax) * vz;
-  out.z =
-    (t * ax * az - s * ay) * vx +
-    (t * ay * az + s * ax) * vy +
-    (t * az * az + c) * vz;
 }
