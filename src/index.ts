@@ -1,7 +1,11 @@
 const queryString = window.location.search;
 const urlParams = new URLSearchParams(queryString);
 
-import { bindPauseToggle, createStage } from './utilities/dom';
+import {
+  bindFullscreenToggle,
+  bindPauseToggle,
+  createStage,
+} from './utilities/dom';
 import { isDemo } from './utilities/env';
 
 type GameModule = { default: (state: object) => unknown };
@@ -41,6 +45,8 @@ if (app) {
   stage.appendChild(note);
   // P pauses every game: halts the loop and shows PAUSED mid-scene
   bindPauseToggle(stage);
+  // the fullscreen chip lives in the stage corner, like the pause banner
+  bindFullscreenToggle(stage);
   const state = {};
   app().then((mod) => (mod as GameModule).default(state));
 } else {

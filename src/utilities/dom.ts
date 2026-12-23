@@ -93,6 +93,43 @@ export function bindSidePanelToggle(onToggle: () => void) {
 }
 
 /**
+ * The fullscreen toggle: a small chip at the stage's bottom-right corner
+ * (above the frame counter). It fullscreens the whole page, so the side
+ * panel and the game dock stay exactly where windowed mode puts them.
+ * The button is only added when the Fullscreen API exists (iOS Safari
+ * lacks it for non-video elements), and a refused request (an embedding
+ * page without allowfullscreen) only warns.
+ */
+export function bindFullscreenToggle(stage: HTMLElement) {
+  const root = document.documentElement;
+  if (typeof root.requestFullscreen !== 'function') return;
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'fullscreen-toggle';
+  button.textContent = '⛶';
+  button.title = 'Toggle fullscreen';
+  button.setAttribute('aria-label', 'Toggle fullscreen');
+  button.setAttribute('aria-pressed', 'false');
+  stage.appendChild(button);
+
+  button.addEventListener('click', () => {
+    const action = document.fullscreenElement
+      ? document.exitFullscreen()
+      : root.requestFullscreen();
+    action.catch(() => {
+      console.warn('the fullscreen request was refused');
+    });
+  });
+
+  // Esc and the browser's own exit paths do not go through the button,
+  // so the pressed state follows the document, not the click.
+  document.addEventListener('fullscreenchange', () => {
+    button.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+  });
+}
+
+/**
  * The side panel's live frame counter: `tick(now)` is called once per
  * simulation frame and counts them, but the text only repaints once per
  * second, so a steady loop costs a single comparison per frame.

@@ -612,6 +612,55 @@ body:has(.game-menu.big) {
   letter-spacing: 0.04em;
 }
 
+/* The fullscreen toggle: a chip above the frame counter, at the stage's
+   bottom-right corner. z-index sits over the cockpit strip (500) so the
+   chip stays clickable; the pause banner (1000) stays on top of it. */
+.fullscreen-toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 38px;
+  z-index: 600;
+  padding: 0.15em 0.45em;
+  border: 1px solid #343a4540;
+  border-radius: 0.4em;
+  background: #10141a99;
+  color: var(--ui-accent);
+  font:
+    0.9em / 1.2 ui-monospace,
+    "Cascadia Mono",
+    Menlo,
+    Consolas,
+    monospace;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-motion),
+    border-color var(--ui-motion);
+}
+
+.fullscreen-toggle:hover,
+.fullscreen-toggle:focus-visible {
+  border-color: var(--ui-border);
+  background: var(--ui-surface);
+}
+
+.fullscreen-toggle:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+
+/* The demo showcase hides the chip (its embedding page may not allow
+   fullscreen), and mobile hides it like the score board: KEEP IN SYNC
+   with the score board's media queries below. */
+body.demo .fullscreen-toggle {
+  display: none;
+}
+
+@media (max-width: 560px), (pointer: coarse) {
+  .fullscreen-toggle {
+    display: none;
+  }
+}
+
 /* the collapsible description section: a small header line toggles the body,
    which starts collapsed */
 .side-panel-section {
