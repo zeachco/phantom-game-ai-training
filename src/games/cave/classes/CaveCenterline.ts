@@ -3,7 +3,7 @@
 // (center, tangent, frame) so its consumers keep one facade.
 
 import { mulberry32 } from '../../../utilities/math';
-import { type Pt, caveHash, LEN, SAMPLES } from './CaveGeometry';
+import { caveHash, LEN, type Pt, SAMPLES } from './CaveGeometry';
 import { config } from './Config';
 
 /** one control point of the centerline: the position p and the direction d
