@@ -54,26 +54,62 @@ function json(data: unknown, status = 200): Response {
 }
 
 // Brain payloads are a few kilobytes; 8 MiB is generous headroom. The cap
-// keeps one oversized POST from exhausting server memory.
-const MAX_BODY_CHARS = 8 * 1024 * 1024;
+// keeps one oversized POST from exhausting server memory. It is enforced
+// while reading (readCappedBody), so even a chunked body without a
+// content-length cannot make the server buffer more than the cap.
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 // The shipped client submits one model per request; the cap keeps a
 // hand-crafted request from stuffing hundreds of brains into one call.
 const MAX_MODELS_PER_SUBMIT = 64;
 
+// Read the whole body, capped while reading: the byte count is checked
+// after every chunk, so a body that never ends (or one far past the cap)
+// costs at most the cap plus one chunk of memory. req.text() would buffer
+// first and check after, which a chunked request with no content-length
+// could exploit to exhaust server memory.
+async function readCappedBody(req: Request): Promise<string> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        throw new HttpError(413, 'request body too large');
+      }
+      chunks.push(value);
+    }
+  } catch (err) {
+    // The cap fired or the stream broke: cancel the body so the runtime can
+    // close the request instead of holding it until garbage collection.
+    await reader.cancel().catch(() => {});
+    throw err;
+  }
+  const body = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(body);
+}
+
 async function readJson(req: Request): Promise<Record<string, unknown>> {
   const declared = Number(req.headers.get('content-length') ?? 0);
-  if (Number.isFinite(declared) && declared > MAX_BODY_CHARS) {
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
     throw new HttpError(413, 'request body too large');
   }
   let text: string;
   try {
-    text = await req.text();
-  } catch {
+    text = await readCappedBody(req);
+  } catch (err) {
+    if (err instanceof HttpError) throw err; // the cap fired: keep the 413
     throw new HttpError(400, 'invalid json body');
-  }
-  if (text.length > MAX_BODY_CHARS) {
-    throw new HttpError(413, 'request body too large');
   }
   if (!text) return {};
   let parsed: unknown;

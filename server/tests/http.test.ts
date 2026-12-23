@@ -720,6 +720,41 @@ test('oversized bodies answer 413', async () => {
   expect(res.status).toBe(413);
 });
 
+// A stream body carries no content-length (chunked), so the old
+// read-then-check path would buffer the whole body before noticing. The
+// cap must fire while reading: an endless body must still answer 413
+// after roughly the cap, not hang or grow.
+test('an endless chunked body answers 413 without being buffered', async () => {
+  let pulled = 0;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled += 1;
+      controller.enqueue(new Uint8Array(1024 * 1024).fill(120));
+    },
+  });
+  const req = request('POST', '/api/models', { body: endless });
+  expect(req.headers.get('content-length')).toBeNull();
+  const res = await handle(req);
+  expect(res.status).toBe(413);
+  // 8 MiB cap + the one chunk that broke it; an unbounded body never ends.
+  expect(pulled).toBeLessThanOrEqual(9);
+});
+
+test('a stream body without content-length is read and parsed', async () => {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{}'));
+      controller.close();
+    },
+  });
+  const res = await handle(request('POST', '/api/clients', { body: stream }));
+  // Parsed to an empty object, so the route's own validation answers.
+  expect(res.status).toBe(400);
+  expect(((await res.json()) as { error: string }).error).toContain(
+    'client id',
+  );
+});
+
 test('a malformed JSON body answers 400', async () => {
   const res = await handle(
     request('POST', '/api/models', {
