@@ -80,6 +80,17 @@ the client that submitted it.
    - the replay confirms the claim: `confirmedScore >= score * (1 - VERIFY_TOLERANCE)`
      (otherwise `422 replay did not confirm the claimed score`).
 
+### Rate limits
+
+Every write (`POST` / `DELETE` under `/api/`) is limited to 30 requests per
+minute per client id; over the limit the server answers `429` with a
+`Retry-After` header. The shipped client paces itself far below that (one
+submit per group per minute, serialized), so the limiter only stops a
+runaway or abusive script from filling the database. Reads are not limited:
+they change nothing, answers are capped by the `limit` parameter, and the
+queries run on indexed fields. The counters live in the server process and
+reset on restart.
+
 ## Resetting a game's models
 
 The `models` collection stores one document per submitted brain, and its

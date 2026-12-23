@@ -455,6 +455,12 @@ async function submitModel(item: Pending): Promise<SubmitResult> {
         error: body.error ?? '',
       };
     }
+    if (res.status === 429) {
+      // The server's write limiter fired: the payload is fine, so this goes
+      // through the generic failure path (backoff + retry) instead of being
+      // recorded as a terminal rejection that would drop the model.
+      return { ok: false, notBetter: false, best: 0, rejected: false };
+    }
     if (res.status >= 400 && res.status < 500) {
       const body = await parseErrorBody(res);
       return {

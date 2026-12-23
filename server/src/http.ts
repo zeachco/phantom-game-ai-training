@@ -13,6 +13,7 @@ import {
   type ScoreDoc,
 } from './db.ts';
 import { bestModelPerVariantPipeline, MODEL_RANK_SORT } from './modelsQuery.ts';
+import { rateLimit } from './rateLimit.ts';
 import { GAMES, type Game, isGame, isSavedModel, isUuid } from './validate.ts';
 
 // instanceof is unreliable here: Bun can load two copies of the mongodb
@@ -49,8 +50,15 @@ const CORS_HEADERS = {
   'access-control-max-age': '86400',
 };
 
-function json(data: unknown, status = 200): Response {
-  return Response.json(data, { status, headers: CORS_HEADERS });
+function json(
+  data: unknown,
+  status = 200,
+  extraHeaders: Record<string, string> = {},
+): Response {
+  return Response.json(data, {
+    status,
+    headers: { ...CORS_HEADERS, ...extraHeaders },
+  });
 }
 
 // Brain payloads are a few kilobytes; 8 MiB is generous headroom. The cap
@@ -549,6 +557,22 @@ async function route(req: Request): Promise<Response> {
 
   const body: Record<string, unknown> =
     method === 'POST' ? await readJson(req) : {};
+
+  // Every write carries a client id, so that id is the rate-limit key. A
+  // request without a valid id fails validation downstream and never
+  // reaches the database, so it needs no window. See rateLimit.ts.
+  if (method === 'POST' || method === 'DELETE') {
+    const id = clientIdOf(req, body);
+    if (id) {
+      const retryAfter = rateLimit(id);
+      if (retryAfter > 0)
+        return json(
+          { error: 'too many write requests for this client, slow down' },
+          429,
+          { 'retry-after': String(retryAfter) },
+        );
+    }
+  }
 
   if (method === 'POST' && path === '/api/clients') {
     const id = requireClientId(req, body);

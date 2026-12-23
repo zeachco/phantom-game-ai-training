@@ -3,6 +3,7 @@
 // replaced by the in-memory FakeDb through mock.module, so no server starts
 // and no database is needed.
 import { beforeEach, expect, mock, test } from 'bun:test';
+import { resetRateLimitsForTests, WRITE_LIMIT } from '../src/rateLimit.ts';
 import { FakeDb } from './fakeDb.ts';
 
 class MongoNotReadyError extends Error {
@@ -86,6 +87,7 @@ function scores() {
 beforeEach(() => {
   holder.db = new FakeDb();
   holder.error = undefined;
+  resetRateLimitsForTests();
 });
 
 // ---------------------------------------------------------------------------
@@ -766,4 +768,57 @@ test('a malformed JSON body answers 400', async () => {
   expect(((await res.json()) as { error: string }).error).toBe(
     'invalid json body',
   );
+});
+
+// ---------------------------------------------------------------------------
+// Write rate limiting
+// ---------------------------------------------------------------------------
+
+test('writes are rate-limited per client id, reads are not', async () => {
+  // The limit's worth of score uploads from one client goes through.
+  for (let i = 0; i < WRITE_LIMIT.maxRequests; i++) {
+    const res = await handle(
+      jsonRequest('POST', '/api/scores', {
+        game: 'cave',
+        score: i,
+        clientId: CLIENT,
+      }),
+    );
+    expect(res.status).toBe(201);
+  }
+
+  // The next write from the same client is blocked, with a retry hint.
+  const blocked = await handle(
+    jsonRequest('POST', '/api/scores', {
+      game: 'cave',
+      score: 999,
+      clientId: CLIENT,
+    }),
+  );
+  expect(blocked.status).toBe(429);
+  expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+  expect(((await blocked.json()) as { error: string }).error).toContain(
+    'slow down',
+  );
+
+  // DELETE shares the same window for the same client.
+  const blockedDelete = await handle(
+    request('DELETE', '/api/models?game=cave&group=cave_5', {
+      headers: { 'x-client-id': CLIENT },
+    }),
+  );
+  expect(blockedDelete.status).toBe(429);
+
+  // Reads keep working while the window is closed.
+  const read = await handle(request('GET', '/api/scores'));
+  expect(read.status).toBe(200);
+
+  // Another client has its own window.
+  const other = await handle(
+    request('POST', '/api/scores', {
+      headers: { 'content-type': 'application/json', 'x-client-id': VERIFIER },
+      body: JSON.stringify({ game: 'cave', score: 1 }),
+    }),
+  );
+  expect(other.status).toBe(201);
 });

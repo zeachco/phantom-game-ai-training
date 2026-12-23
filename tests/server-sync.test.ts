@@ -562,6 +562,48 @@ test('a 409-not-better submit is terminal: no retry, signature recorded, snapsho
   });
 });
 
+test('a 429 from the server retries later instead of recording the signature', async () => {
+  const { store, storage } = makeStorage();
+  await withStorage(storage as Storage, async () => {
+    let calls = 0;
+    await withFetch(
+      () => {
+        calls += 1;
+        // the server's write limiter fired once; the retry goes through
+        return calls === 1
+          ? new Response('slow down', { status: 429 })
+          : json({ created: 1, ids: [] });
+      },
+      async () => {
+        resetSubmitStateForTests();
+        setPaceForTests({
+          cooldownMs: 0,
+          backoffStartMs: 30,
+          backoffCapMs: 100,
+        });
+        recordBaseScores('cave', { cave_5: 100 });
+        const checker = makeSubmitChecker('cave');
+
+        checker('cave_5', [brain(150)]);
+        await flush(20);
+        expect(calls).toBe(1); // the first attempt hit the limiter
+
+        // the signature is NOT recorded while the retry is pending
+        expect(JSON.parse(store.get('phantom_submitted_cave') || '[]')).toEqual(
+          [],
+        );
+
+        await flush(60); // the backoff timer fires at ~30ms
+        expect(calls).toBe(2);
+
+        // the successful retry recorded the signature
+        const sigs = JSON.parse(store.get('phantom_submitted_cave') || '[]');
+        expect(sigs.length).toBe(1);
+      },
+    );
+  });
+});
+
 test('makeSubmitChecker with a globalScore hook gates on MIN_TRACKS', async () => {
   const { storage } = makeStorage();
   await withStorage(storage as Storage, async () => {
