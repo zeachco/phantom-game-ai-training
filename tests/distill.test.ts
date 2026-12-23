@@ -35,7 +35,7 @@ test('the teacher trajectory alone barely teaches, the probes do', () => {
   const teacher = seededBrain(11, count, 4, 4);
   const stream = trajectory(count);
   const student = seededBrain(13, count, 4, 4);
-  const distiller = new Distiller(count);
+  const distiller = new Distiller(count, undefined, [], seededGenerator(555));
 
   // what the live frames give on their own
   const bare = seededBrain(13, count, 4, 4);
@@ -56,7 +56,7 @@ test('the teacher trajectory alone barely teaches, the probes do', () => {
 });
 
 test('probe values stay inside the range each input has produced', () => {
-  const distiller = new Distiller(3);
+  const distiller = new Distiller(3, undefined, [], seededGenerator(777));
   const teacher = new NeuralNetwork(3, 2, 2);
   const student = new NeuralNetwork(3, 2, 2);
 

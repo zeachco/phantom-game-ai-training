@@ -59,7 +59,13 @@ test('a student of a different depth distils a teacher with the same I/O', () =>
     [-1, 1],
   ];
   const start = appliedGap(student, teacher, ranges, seededGenerator(1), 400);
-  let distiller: Distiller | null = null;
+  // the probes draw from a seeded generator, so the whole run is reproducible
+  let distiller: Distiller | null = new Distiller(
+    41,
+    undefined,
+    ranges,
+    seededGenerator(11),
+  );
   const measure = seededGenerator(7);
   for (let f = 0; f < 12_000; f++) {
     distiller = distillStep(
@@ -72,9 +78,7 @@ test('a student of a different depth distils a teacher with the same I/O', () =>
     );
   }
   const end = appliedGap(student, teacher, ranges, seededGenerator(2), 1000);
-  // the distiller's probe draws from Math.random, so the run-to-run
-  // convergence margin is wide: the contract is a clearly converged student
-  // (observed ratios run to ~0.29, an untrained student stays near 1)
+  // a clearly converged student: the trained gap is far below the start one
   expect(end).toBeLessThan(start * 0.5);
 });
 
@@ -103,7 +107,12 @@ test('steering in [0, 1] trains in that box, negatives stay unapplied', () => {
     return gap / 3000;
   };
   const start = appliedGap30();
-  let distiller: Distiller | null = null;
+  let distiller: Distiller | null = new Distiller(
+    30,
+    undefined,
+    ranges,
+    seededGenerator(23),
+  );
   const measure = seededGenerator(9);
   for (let f = 0; f < 12_000; f++) {
     const inputs = makeInput30(measure);
@@ -124,12 +133,17 @@ function makeInput30(random: () => number): number[] {
 test('the live loss and per-output errors are read back from the distiller', () => {
   const teacher = seededBrain(31, 25, 4, 2);
   const student = seededBrain(33, 25, 4, 2);
-  const distiller = new Distiller(25, 5, [
-    [-1, 1],
-    [-1, 1],
-    [-1, 1],
-    [-1, 1],
-  ]);
+  const distiller = new Distiller(
+    25,
+    5,
+    [
+      [-1, 1],
+      [-1, 1],
+      [-1, 1],
+      [-1, 1],
+    ],
+    seededGenerator(31),
+  );
   const random = seededGenerator(41);
   let first: number | null = null;
   let last: number | null = null;

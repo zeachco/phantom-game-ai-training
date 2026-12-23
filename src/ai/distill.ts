@@ -25,6 +25,8 @@ export class Distiller {
 
   /** the game's applied control ranges, trained toward and read back as the live error */
   public outputRanges: OutputRanges = [];
+  /** source of the probe draws; Math.random in production, seeded in tests */
+  readonly #random: () => number;
   /** mean pre-step loss over the last frame's train calls, the real-time loss */
   public lastLoss: number | null = null;
   /** per-output applied error of the live sample of the last frame, the
@@ -38,10 +40,12 @@ export class Distiller {
     public inputCount: number,
     public probesPerFrame = Distiller.PROBES_PER_FRAME,
     outputRanges: OutputRanges = [],
+    random: () => number = Math.random,
   ) {
     this.#min = new Array(inputCount).fill(Infinity);
     this.#max = new Array(inputCount).fill(-Infinity);
     this.outputRanges = outputRanges;
+    this.#random = random;
   }
 
   /**
@@ -74,7 +78,7 @@ export class Distiller {
     const probe = new Array<number>(this.inputCount);
     for (let i = 0; i < this.inputCount; i++) {
       const [lo, hi] = this.rangeOf(i);
-      probe[i] = lo + (hi - lo) * Math.random();
+      probe[i] = lo + (hi - lo) * this.#random();
     }
     return probe;
   }
