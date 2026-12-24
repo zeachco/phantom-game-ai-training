@@ -12,7 +12,7 @@ import type { DistillState } from '../ai/distill';
 import { MixedNetwork } from '../ai/Mixed';
 import type { NeuralNetwork } from '../ai/Network';
 import type { Visualizer } from '../ai/v2/Visualizer';
-import { layerColor } from './ai/colors';
+import { groupColor, layerColor } from './ai/colors';
 import { contrastText } from './colors';
 import {
   bindSidePanelToggle,
@@ -59,7 +59,7 @@ interface SidePanelOptions {
   initialOpen?: boolean;
   /**
    * button accent per follow value;
-   * default: the brain's color, neutral for 'all'
+   * default: the group accent, the mixed identity color for mixed
    */
   buttonColor?: (value: FollowValue) => string | undefined;
   /**
@@ -105,10 +105,7 @@ interface SidePanel {
 }
 
 function defaultButtonColor(layers: number) {
-  return (value: FollowValue): string =>
-    value === 0
-      ? NEUTRAL_COLOR
-      : layerColor(value === 'mixed' ? 0 : value, layers);
+  return (value: FollowValue): string => groupColor(value, layers);
 }
 
 function defaultNetworkColor(layers: number) {

@@ -17,7 +17,7 @@ import {
   fetchRemoteModel,
   lastSyncAt,
 } from '../ai/serverSync';
-import { layerColor, MIXED_COLOR } from './ai/colors';
+import { groupColor } from './ai/colors';
 import { trainerPanelScores } from './scoreRecords';
 import { showToast } from './toast';
 
@@ -118,8 +118,7 @@ export function raceGroupActions(options: {
     game: options.game,
     io: options.io,
     label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
-    groupColor: (v) =>
-      v === 'mixed' ? MIXED_COLOR : layerColor(v, options.maxNetworkLayers),
+    groupColor: (v) => groupColor(v, options.maxNetworkLayers),
     ...trainerPanelScores(options.game),
     resetLocal: options.resetLocal,
     reinitialize: options.reinitialize,

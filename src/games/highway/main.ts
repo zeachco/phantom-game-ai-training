@@ -13,7 +13,7 @@ import { initGameStorage, networkLevelSizes } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { mutationLabel } from '../../utilities/ai/brainStats';
-import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
+import { groupColor, layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import { createCockpit } from '../../utilities/cockpit';
 import {
   createCanvas,
@@ -196,8 +196,7 @@ export default async (state: typeof defaultState) => {
     game: 'highway',
     io,
     label: (v) => (v === 'mixed' ? 'the mixed brain' : `brain ${v}`),
-    groupColor: (v) =>
-      v === 'mixed' ? MIXED_COLOR : layerColor(v, config.MAX_NETWORK_LAYERS),
+    groupColor: (v) => groupColor(v, config.MAX_NETWORK_LAYERS),
     seedBest: (key) => bestSavedModelScore(key),
     globalBest: (key) => bestSavedModelScore(key),
     resetLocal: resetBrainSaves,
@@ -244,12 +243,6 @@ export default async (state: typeof defaultState) => {
   const panel = createSidePanel({
     groupActions,
     content: legend,
-    buttonColor: (v) =>
-      v === 'mixed'
-        ? MIXED_COLOR
-        : v === 0
-          ? undefined
-          : layerColor(v, config.MAX_NETWORK_LAYERS),
     initialOpen: true,
     onFollow: (value) => {
       follow = value;

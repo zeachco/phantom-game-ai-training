@@ -13,6 +13,16 @@ export function layerColor(layer: number, maxLayers: number) {
   return CTRL_COLORS[layer] ?? getColorScale(layer / maxLayers);
 }
 
+/**
+ * The accent of a follow group, the one place the mixed and numbered colors
+ * are combined: the mixed identity color for the mixed brain, the layer's
+ * identity color for a numbered brain. The side panel buttons and the
+ * group-actions train-from options both read through this.
+ */
+export function groupColor(value: number | 'mixed', maxLayers: number): string {
+  return layerColor(value === 'mixed' ? 0 : value, maxLayers);
+}
+
 /** `#rrggbb` to 0-255 channels, anything else mixes as neutral gray */
 function hexChannels(color: string): [number, number, number] {
   const hex = /^#([0-9a-f]{6})$/i.exec(color);

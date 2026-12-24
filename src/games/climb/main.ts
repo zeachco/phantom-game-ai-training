@@ -4,7 +4,6 @@ import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { followedStatsLines } from '../../utilities/ai/brainStats';
-import { layerColor, MIXED_COLOR } from '../../utilities/ai/colors';
 import { createCockpit } from '../../utilities/cockpit';
 import {
   createCanvas,
@@ -99,12 +98,6 @@ export default async (state: typeof defaultState) => {
   const panel = createSidePanel({
     groupActions,
     content: about,
-    buttonColor: (v) =>
-      v === 'mixed'
-        ? MIXED_COLOR
-        : v === 0
-          ? '#c4c4c4'
-          : layerColor(v, config.MAX_NETWORK_LAYERS),
     initialOpen: !isDemo,
     onFollow: (value) => {
       follow = value;

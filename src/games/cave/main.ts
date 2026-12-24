@@ -8,7 +8,6 @@ import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
 import { followedStatsLines } from '../../utilities/ai/brainStats';
-import { layerColor } from '../../utilities/ai/colors';
 import {
   createCockpit,
   createSpeedo,
@@ -209,10 +208,6 @@ export default async (state: CaveState) => {
   const panel = createSidePanel({
     groupActions,
     content: info,
-    buttonColor: (v) =>
-      typeof v === 'number' && v > 0
-        ? layerColor(v, config.MAX_NETWORK_LAYERS)
-        : '#c4c4c4',
     initialOpen: !isDemo,
     onFollow: (value) => {
       follow = value;

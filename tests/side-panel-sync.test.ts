@@ -1,9 +1,11 @@
 /**
- * Pins the shared per-frame panel sync, sidePanel.syncFollowed: the four
- * games drive it with the followed car, ball or player. It must draw the
- * brain (with its teacher and live distill error) only while the panel is
- * open, record the displayed group for the "all" readouts even while the
- * panel is closed, and stay null-safe when nothing is followed.
+ * Pins the shared panel pieces the four games drive: the per-frame sync
+ * (sidePanel.syncFollowed, with the followed car, ball or player) and the
+ * default follow-button accents. The sync must draw the brain (with its
+ * teacher and live distill error) only while the panel is open, record the
+ * displayed group for the "all" readouts even while the panel is closed, and
+ * stay null-safe when nothing is followed. The accents must come from the one
+ * shared groupColor, not from per-game callbacks.
  */
 import { describe, expect, test } from 'bun:test';
 import { DistillState } from '../src/ai/distill';
@@ -54,7 +56,12 @@ function makeElement(tag: string, ctx: AnyEl): AnyEl {
     id: '',
     htmlFor: '',
     dataset: {} as Record<string, string>,
-    style: { setProperty: () => {} },
+    styles: {} as Record<string, string>,
+    style: {
+      setProperty: (name: string, value: string) => {
+        el.styles[name] = value;
+      },
+    },
     children: [] as AnyEl[],
     parentElement: null as AnyEl | null,
     clientWidth: 0,
@@ -191,6 +198,13 @@ function collectTexts(el: AnyEl, out: string[] = []): string[] {
   return out;
 }
 
+/** every follow button the panel holds, the dataset.follow key included */
+function collectFollowButtons(el: AnyEl, out: AnyEl[] = []): AnyEl[] {
+  if (el.dataset && el.dataset.follow !== undefined) out.push(el);
+  for (const child of el.children ?? []) collectFollowButtons(child, out);
+  return out;
+}
+
 describe('side panel syncFollowed', () => {
   test('draws the followed brain with its teacher only while open', async () => {
     const restore = stubEnvironment();
@@ -310,6 +324,43 @@ describe('side panel syncFollowed', () => {
       // open: the panel takes min(75% of 1280, 640) = 640
       expect(panel.panelWidth()).toBe(640);
       expect(panel.contentWidth()).toBe(1280 - 640);
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe('side panel follow buttons', () => {
+  test('paints the shared default accents for every group', async () => {
+    const restore = stubEnvironment();
+    try {
+      const { createSidePanel } = await import('../src/utilities/sidePanel');
+      const { layerColor, MIXED_COLOR } = await import(
+        '../src/utilities/ai/colors'
+      );
+      const panel = createSidePanel({
+        groupActions: panelOptions(),
+        content: document.createElement('div'),
+      });
+
+      const buttons = new Map(
+        collectFollowButtons(panel.el as AnyEl).map((btn) => [
+          btn.dataset.follow,
+          btn,
+        ]),
+      );
+
+      // a numbered brain wears its layer identity color
+      expect(buttons.get('3')?.styles['--btn-color']).toBe(layerColor(3, 9));
+      // the mixed button wears the mixed identity color; the four games
+      // used to carry their own callback and disagreed on it
+      expect(buttons.get('mixed')?.styles['--btn-color']).toBe(MIXED_COLOR);
+      // "all" stays white whatever the game passes
+      expect(buttons.get('0')?.styles['--btn-color']).toBe('#ffffff');
+      // every colored button keeps a readable text accent
+      for (const key of ['1', '3', 'mixed']) {
+        expect(buttons.get(key)?.styles['--btn-text']).toBeDefined();
+      }
     } finally {
       restore();
     }
