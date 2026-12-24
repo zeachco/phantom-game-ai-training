@@ -14,7 +14,10 @@ import {
   isEditableTarget,
   resizeCanvas,
 } from '../../utilities/dom';
-import { drawGamepadControls } from '../../utilities/driveIndicators';
+import {
+  createActionHistory,
+  drawGamepadControls,
+} from '../../utilities/driveIndicators';
 import { runningGroupKeys } from '../../utilities/follow';
 import { gameNow } from '../../utilities/gameClock';
 import {
@@ -38,8 +41,6 @@ const io = initGameStorage('climb', makeSubmitChecker('climb'));
 
 /** world height visible on screen at the reference scale */
 const VIEW_HEIGHT = 420;
-/** how many per-frame jump samples the action button's history holds */
-const JUMP_HISTORY = 80;
 
 export default async (state: typeof defaultState) => {
   // the stage overlays the canvas; the canvas and every HUD element live in
@@ -119,7 +120,7 @@ export default async (state: typeof defaultState) => {
       max: config.HEIGHT_BUDGET_FRAMES,
     },
   });
-  const jumpSamples: number[] = [];
+  const jumpHistory = createActionHistory();
 
   const floorEl = document.createElement('div');
   floorEl.className = 'laps';
@@ -408,15 +409,14 @@ export default async (state: typeof defaultState) => {
     }
     if (!followed) return;
     const c = followed.controls;
-    jumpSamples.push(c.jumpHeld ? 1 : 0);
-    if (jumpSamples.length > JUMP_HISTORY) jumpSamples.shift();
+    jumpHistory.push(c.jumpHeld);
     drawGamepadControls(cockpit.ctx, {
       x: c.right - c.left,
       y: 0,
       color: followed.color,
       action: c.jumpHeld,
       actionLabel: 'JUMP',
-      actionHistory: jumpSamples,
+      actionHistory: jumpHistory.samples,
     });
     comboEl.hidden = followed.comboValue < 2;
     comboEl.textContent = `x${followed.comboValue}`;

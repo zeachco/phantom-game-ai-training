@@ -76,6 +76,36 @@ function drawJoystickPad(
  *  to match and the draw geometry below is built from it */
 export const GAMEPAD_CANVAS_SIZE = 110;
 
+/** How many press samples the action button's history holds: one per pixel
+ *  of the button's fill area (the pill's width minus its inner margins), so
+ *  the oldest samples are the ones that scroll off the button. */
+const ACTION_HISTORY_CAPACITY = GAMEPAD_CANVAS_SIZE - 30;
+
+/**
+ * The action-button press history: one 0/1 sample per rendered frame, the
+ * oldest dropped past the button's fill area so the drawn line scrolls left.
+ * The jump games (cave, climb) feed it from the followed entity's controls
+ * and hand `samples` to drawGamepadControls.
+ */
+export function createActionHistory() {
+  const samples: number[] = [];
+  return {
+    /** the samples so far, oldest first; pass as drawGamepadControls'
+     *  actionHistory */
+    samples,
+    /** record one frame: 1 while the action is held, 0 otherwise */
+    push(held: boolean) {
+      samples.push(held ? 1 : 0);
+      if (samples.length > ACTION_HISTORY_CAPACITY)
+        samples.splice(0, samples.length - ACTION_HISTORY_CAPACITY);
+    },
+    /** drop the whole history, e.g. when the followed entity changes */
+    clear() {
+      samples.length = 0;
+    },
+  };
+}
+
 /**
  * The one outputs canvas every game draws: a single joystick axis (steer ×
  * drive) on a crosshair pad and a single action button beneath it. Jump

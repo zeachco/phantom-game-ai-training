@@ -38,8 +38,7 @@ export const defaultState = {
   living: 0,
   /** live players at the start of the seed, the cap the board reports */
   population: 0,
-  /** world x/y at the follow point, exposed for debugging the camera */
-  camX: 0,
+  /** world y at the follow point, exposed for debugging the camera */
   camY: 0,
   /** highest feet y among the living, the camera's climb target */
   highestY: 0,

@@ -15,10 +15,15 @@ import {
 } from '../../utilities/cockpit';
 import {
   createFrameMeter,
+  createLegend,
+  createUpdateLimiter,
   gameStage,
   isEditableTarget,
 } from '../../utilities/dom';
-import { drawGamepadControls } from '../../utilities/driveIndicators';
+import {
+  createActionHistory,
+  drawGamepadControls,
+} from '../../utilities/driveIndicators';
 import {
   FollowTarget,
   inFollowCategory,
@@ -45,9 +50,6 @@ import { type defaultState, scoreBoardRows } from './utilities';
 type CaveState = typeof defaultState;
 
 const neuralVisualizer = new Visualizer(config);
-
-/** how many per-frame jump samples the action button's history holds */
-const JUMP_HISTORY = 80;
 
 /** Screen resolution divisor: 1 keeps the native device pixel ratio, 2 draws
  *  half of it, 4 a quarter. Zero, negatives and garbage fall back to this.
@@ -170,9 +172,7 @@ export default async (state: CaveState) => {
     },
   });
 
-  const legend = document.createElement('div');
-  legend.className = 'side-panel-legend';
-  [
+  const legend = createLegend([
     'Score board',
     '💀 crashed',
     '🏆 crashed with a higher score',
@@ -186,12 +186,7 @@ export default async (state: CaveState) => {
     '🪙 a spinning coin adds score and a temporary speed boost',
     '🧭 V toggles the wireframe view',
     '📉 the section gauge kills a ball that stops progressing',
-  ].forEach((line, i) => {
-    const el = document.createElement('span');
-    el.textContent = line;
-    if (i === 0) el.className = 'legend-title';
-    legend.append(el);
-  });
+  ]);
 
   const about = document.createElement('div');
   about.className = 'side-panel-about';
@@ -361,10 +356,8 @@ export default async (state: CaveState) => {
   };
 
   let followed: Ball = state.human ?? state.balls[0];
-  let lastHud = 0;
-  // one sample per rendered frame, oldest dropped past the canvas width so the
-  // line appears to scroll left; cleared whenever the followed ball changes
-  const jumpSamples: number[] = [];
+  // the jump history is cleared whenever the followed ball changes
+  const jumpHistory = createActionHistory();
   let previousFollowed = followed;
   const chaseCamera = new ChaseCamera();
 
@@ -416,6 +409,8 @@ export default async (state: CaveState) => {
     }
   }
 
+  // all HUD and DOM writes share a 20 FPS budget, like the other games
+  const shouldUpdateDom = createUpdateLimiter(20);
   const loop = new GameLoop();
   let accumulator = 0;
   loop.play((_elapsed, dt) => {
@@ -424,7 +419,7 @@ export default async (state: CaveState) => {
     followed = followedBall();
     if (followed !== previousFollowed) {
       previousFollowed = followed;
-      jumpSamples.length = 0;
+      jumpHistory.clear();
     }
     syncBallMeshes(followed);
     const cave = state.cave;
@@ -434,10 +429,7 @@ export default async (state: CaveState) => {
     renderer.render(scene, camera);
     layoutViewport();
     syncPanel(followed);
-    if (now - lastHud > 50) {
-      lastHud = now;
-      updateHud(followed);
-    }
+    if (shouldUpdateDom(now)) updateHud(followed);
   });
 
   /** The fixed 60 Hz world step: race simulation plus the frame meter. */
@@ -526,16 +518,14 @@ export default async (state: CaveState) => {
     const alive = !followed.damaged;
     cockpit.show(alive ? followed.color : null);
     if (!alive) return;
-    jumpSamples.push(followed.controls.jumpHeld ? 1 : 0);
-    if (jumpSamples.length > JUMP_HISTORY)
-      jumpSamples.splice(0, jumpSamples.length - JUMP_HISTORY);
+    jumpHistory.push(followed.controls.jumpHeld);
     drawGamepadControls(cockpit.ctx, {
       x: followed.controls.moveX,
       y: followed.controls.moveY,
       color: followed.color,
       action: followed.controls.jumpHeld,
       actionLabel: 'JUMP',
-      actionHistory: jumpSamples,
+      actionHistory: jumpHistory.samples,
     });
   }
 
