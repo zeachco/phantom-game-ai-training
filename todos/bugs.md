@@ -16,10 +16,17 @@
 
 ## Client refactors (debt survey 2026-12-24)
 
-- [ ] Highway bypasses `RaceBase`: `src/games/highway/main.ts` re-implements
-      the race lifecycle (`spawnStudents`, `setupMixed`, `keepTrainedBrain`,
-      `endExperiment`) that `src/utilities/race/RaceBase.ts` already shares with
-      cave, circuit and climb. Extract a `HighwayRace` like the other three.
+- [x] Highway's race lifecycle now lives in
+      `src/games/highway/classes/HighwayRace.ts` (done 2026-12-24): the model
+      libraries, the distillation state, the car spawning, the trained-weight
+      handoff and the final save pass moved out of the entry point (779 → 402
+      lines), which keeps the road, the death rays, the simulation step and
+      the HUD like the other three games. It deliberately does not extend
+      `RaceBase`: highway has no seeds or tracks, ends in one save pass
+      instead of per-group promotion, and mutates from a best-worst layer
+      ladder, so sharing the base would generalize it for a single game. Seven
+      lifecycle tests pin the spawn contract, the student handoff and the
+      final save (`tests/highway-race.test.ts`).
 - [x] The four games' `Controls` classes were near-copies (keyboard listener +
       held keys + gamepad poll + dispose); they now share the `DriveControls`
       base in `src/utilities/inputs/` with the key map in `moveKeys.ts` (done
