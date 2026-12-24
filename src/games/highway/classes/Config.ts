@@ -1,5 +1,11 @@
+import { isDemo } from '../../../utilities/env';
+
+export { isDemo };
+
 class Config {
-  public CAR_NB = 1000;
+  /** demo profile: a light showcase population, the same contract the other
+   *  three games keep (see the isDemo tiers in their Configs) */
+  public CAR_NB = isDemo ? 100 : 1000;
   /** floor of cars per brain type (network layer), so every layer keeps breeding */
   public MIN_CARS_PER_LAYER = 3;
   public MAX_MUTATION_LVL = 0.9;

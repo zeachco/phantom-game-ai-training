@@ -29,7 +29,7 @@ import { bestSavedModelScore } from '../../utilities/scoreRecords';
 import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import type { Car } from './classes/Car';
-import { config } from './classes/Config';
+import { config, isDemo } from './classes/Config';
 import { DeathRay } from './classes/DeathRay';
 import { HighwayRace } from './classes/HighwayRace';
 import { Road } from './classes/Road';
@@ -117,18 +117,19 @@ export default async (state: typeof defaultState) => {
   const panel = createSidePanel({
     groupActions,
     content: legend,
-    initialOpen: true,
+    initialOpen: !isDemo,
     onFollow: (value) => {
       follow = value;
     },
   });
-  document.body.appendChild(panel.el);
+  // the demo profile hides the whole panel instead of starting it collapsed
+  if (!isDemo) document.body.appendChild(panel.el);
 
   const scoreBoard = createScoreBoard();
   stage.appendChild(scoreBoard.el);
 
-  // the frame counter anchors to the stage, not the panel
-  stage.appendChild(frameMeter.el);
+  // the frame counter anchors to the stage, not the panel; demo hides it too
+  if (!isDemo) stage.appendChild(frameMeter.el);
 
   // The cockpit mimics the followed car, display only; the stats block
   // carries its network / mutation / score readout.
