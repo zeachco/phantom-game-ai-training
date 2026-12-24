@@ -20,10 +20,16 @@
       the race lifecycle (`spawnStudents`, `setupMixed`, `keepTrainedBrain`,
       `endExperiment`) that `src/utilities/race/RaceBase.ts` already shares with
       cave, circuit and climb. Extract a `HighwayRace` like the other three.
-- [ ] The four games' `Controls` classes are near-copies (keyboard listener +
-      held keys + gamepad poll + dispose); a shared base would cut ~250-300
-      lines. Keep the enumerable-field contract: `Object.keys(controls)` equals
-      the brain output count.
+- [x] The four games' `Controls` classes were near-copies (keyboard listener +
+      held keys + gamepad poll + dispose); they now share the `DriveControls`
+      base in `src/utilities/inputs/` with the key map in `moveKeys.ts` (done
+      2026-12-24). The enumerable-field contract holds: shared state is real
+      private, hooks are prototype methods, `Object.keys(controls)` still
+      equals the brain output count.
+- [x] The shared side panel kept dead option knobs (`buttonColor`,
+      `networkColor`, `initialFollow`) and two unused public members
+      (`isOpen`, `network`) after the groupColor consolidation; removed
+      (done 2026-12-24).
 - [ ] The four `main.ts` files repeat the same HUD scaffold composition
       (stage, canvas, storage, scoreboard, side panel, cockpit, frame meter,
       legend, loop); a `createHudScaffold` helper would shrink each.

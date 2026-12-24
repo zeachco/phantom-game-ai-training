@@ -53,20 +53,8 @@ interface SidePanelOptions {
   content: HTMLElement;
   /** the numbered brain groups the game runs, default 9 */
   layers?: number;
-  /** the initial follow target, default 'all' */
-  initialFollow?: FollowValue;
   /** whether the panel starts open, default closed */
   initialOpen?: boolean;
-  /**
-   * button accent per follow value;
-   * default: the group accent, the mixed identity color for mixed
-   */
-  buttonColor?: (value: FollowValue) => string | undefined;
-  /**
-   * canvas frame accent per follow value;
-   * default: the brain's color, neutral otherwise
-   */
-  networkColor?: (value: FollowValue) => string;
   /**
    * the game's own follow state; the panel applies the target (button class,
    * canvas color, group actions) first, then calls this
@@ -77,8 +65,6 @@ interface SidePanelOptions {
 interface SidePanel {
   /** the <aside>; attach it to document.body (the demo profile skips that) */
   el: HTMLElement;
-  /** true while the panel is open */
-  isOpen(): boolean;
   /** the width the open panel takes out of the viewport */
   panelWidth(): number;
   /** the viewport width left for the game: the full window while closed,
@@ -87,8 +73,6 @@ interface SidePanel {
   contentWidth(): number;
   /** paint the running/dead button states; 'all' runs whenever anyAlive */
   setRunning(running: Set<string>, anyAlive: boolean): void;
-  /** the 4:3 brain preview, resized to fit its wrapper */
-  network(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
   /**
    * Drives the panel from the followed entity, once per frame: records the
    * group the "all" readouts report on, draws the brain next to its teacher
@@ -104,26 +88,12 @@ interface SidePanel {
   groupPanel: GroupActions;
 }
 
-function defaultButtonColor(layers: number) {
-  return (value: FollowValue): string => groupColor(value, layers);
-}
-
-function defaultNetworkColor(layers: number) {
-  return (value: FollowValue): string =>
-    typeof value === 'number' && value > 0
-      ? layerColor(value, layers)
-      : NEUTRAL_COLOR;
-}
-
 export function createSidePanel(options: SidePanelOptions): SidePanel {
   const {
     groupActions,
     content,
     layers = 9,
-    initialFollow = 0,
     initialOpen = false,
-    buttonColor = defaultButtonColor(layers),
-    networkColor = defaultNetworkColor(layers),
     onFollow,
   } = options;
 
@@ -167,7 +137,9 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
     btn.dataset.follow = String(value);
     if (value === 0) btn.classList.add('follow-all');
     btn.title = 'Click to follow';
-    const color = value === 0 ? '#ffffff' : buttonColor(value);
+    // the shared group accent: the mixed identity color for mixed, the
+    // layer's identity color for a numbered brain
+    const color = value === 0 ? '#ffffff' : groupColor(value, layers);
     if (color) {
       btn.style.setProperty('--btn-color', color);
       // black or white, whichever keeps the higher contrast on the brain color
@@ -232,16 +204,21 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
     });
     // mixed colors change every frame, so mixed and "all" keep a neutral DOM
     // accent instead of repainting the panel continuously
-    canvas.style.setProperty('--network-color', networkColor(value));
+    canvas.style.setProperty(
+      '--network-color',
+      typeof value === 'number' && value > 0
+        ? layerColor(value, layers)
+        : NEUTRAL_COLOR,
+    );
     groupPanel.apply(value);
   };
   const applyFollow = (value: FollowValue, origin: 'button' | 'key') => {
     paint(value);
     onFollow?.(value, origin);
   };
-  // the initial target paints without side effects: the game's own follow
-  // state already starts at the same value
-  paint(initialFollow);
+  // the initial target paints without side effects: every game's own follow
+  // state starts at 'all'
+  paint(0);
 
   bindFollowKeys({
     digit: (layer) => applyFollow(layer, 'key'),
@@ -294,12 +271,10 @@ export function createSidePanel(options: SidePanelOptions): SidePanel {
 
   return {
     el,
-    isOpen: () => open,
     panelWidth,
     contentWidth: () =>
       open ? window.innerWidth - panelWidth() : window.innerWidth,
     setRunning,
-    network,
     syncFollowed,
     groupPanel,
   };
