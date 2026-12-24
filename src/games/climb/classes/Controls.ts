@@ -46,7 +46,10 @@ export class Controls extends DriveControls {
   }
 
   #syncOutputs() {
-    this.left = Math.max(0, Math.min(1, this.#keyboardLeft + this.#gamepadLeft));
+    this.left = Math.max(
+      0,
+      Math.min(1, this.#keyboardLeft + this.#gamepadLeft),
+    );
     this.right = Math.max(
       0,
       Math.min(1, this.#keyboardRight + this.#gamepadRight),

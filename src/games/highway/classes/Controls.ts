@@ -1,7 +1,7 @@
 import { DriveControls } from '../../../utilities/inputs/DriveControls';
 import {
-  moveDirectionOf,
   type MoveDirection,
+  moveDirectionOf,
 } from '../../../utilities/inputs/moveKeys';
 import { ControlType } from '../../../utilities/types';
 
