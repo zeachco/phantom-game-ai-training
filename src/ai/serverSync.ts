@@ -65,13 +65,37 @@ export function clientId(): string {
 let unloading = false;
 
 /**
- * Called by the entry point at page unload, right before its final save
- * pass, so the models those saves produce go straight to the server on a
- * sendBeacon — the only request kind the browser guarantees before the page
- * dies.
+ * Flag the submit module for the unload flush: qualifying submits go out on
+ * a sendBeacon, because a fetch queued on the submit chain would be aborted
+ * by the unload. bindUnloadFlush sets it right before the final save pass.
  */
-export function beginUnload(): void {
+function beginUnload(): void {
   unloading = true;
+}
+
+/** The page came back (restored from the back/forward cache): the unload
+ *  flush already ran, so submits go back through the fetch chain. */
+function endUnload(): void {
+  unloading = false;
+}
+
+/**
+ * Wire one game's final flush. On pagehide — the unload event that fires on
+ * every browser, including iOS Safari where beforeunload never fires — the
+ * save pass runs and the submit module is flagged, so qualifying models go
+ * out on a sendBeacon instead of dying in the fetch chain. pagehide also
+ * fires when the page enters the back/forward cache; when the page is shown
+ * again from that cache (pageshow with persisted), submits return to the
+ * fetch chain.
+ */
+export function bindUnloadFlush(save: () => void): void {
+  window.addEventListener('pagehide', () => {
+    beginUnload();
+    save();
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) endUnload();
+  });
 }
 
 function timedFetch(

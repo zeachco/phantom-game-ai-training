@@ -1,5 +1,9 @@
 import type { NeuralNetwork } from '../../ai/Network';
-import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
+import {
+  bindUnloadFlush,
+  loadBaseModelsThen,
+  makeSubmitChecker,
+} from '../../ai/serverSync';
 import { initGameStorage } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
 import { createAdaptiveDrawBudget } from '../../utilities/adaptiveDraw';
@@ -221,6 +225,11 @@ export default async (state: typeof defaultState) => {
   // up by the re-initialize.
   loadBaseModelsThen('climb', io, () => race.initialize());
   race.initialize();
+
+  // The final flush: the models the last save promotes go straight to the
+  // server on a sendBeacon instead of dying in the in-flight fetch chain,
+  // and a promotion after the last save point is not lost with the page.
+  bindUnloadFlush(() => race.saveAll());
 
   const followedPlayer = (): Player | undefined => {
     const h = state.human;

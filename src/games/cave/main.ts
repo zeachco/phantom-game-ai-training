@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  beginUnload,
+  bindUnloadFlush,
   loadBaseModelsThen,
   makeSubmitChecker,
 } from '../../ai/serverSync';
@@ -629,10 +629,7 @@ export default async (state: CaveState) => {
     if (event.key.toLowerCase() !== 'r') return;
     race.applyUserSeed(Math.max(0, race.seed + 1));
   });
-  // Like circuit: the models the final save promotes go straight to the
-  // server on a sendBeacon, instead of dying in the in-flight fetch chain.
-  window.addEventListener('beforeunload', () => {
-    beginUnload();
-    race.saveAll();
-  });
+  // The final flush: the models the last save promotes go straight to the
+  // server on a sendBeacon instead of dying in the in-flight fetch chain.
+  bindUnloadFlush(() => race.saveAll());
 };

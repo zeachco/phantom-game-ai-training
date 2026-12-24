@@ -1,6 +1,6 @@
 import type { NeuralNetwork } from '../../ai/Network';
 import {
-  beginUnload,
+  bindUnloadFlush,
   loadBaseModels,
   loadBaseModelsThen,
   makeSubmitChecker,
@@ -731,11 +731,7 @@ export default async (state: typeof defaultState) => {
     );
   }
 
-  // A reload never loses more than the most recent promotions, and the
-  // models those last saves promote go straight to the server on a
-  // sendBeacon instead of dying in the in-flight fetch chain.
-  window.addEventListener('beforeunload', () => {
-    beginUnload();
-    race.saveAll();
-  });
+  // The final flush: the models the last save promotes go straight to the
+  // server on a sendBeacon instead of dying in the in-flight fetch chain.
+  bindUnloadFlush(() => race.saveAll());
 };

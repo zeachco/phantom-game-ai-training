@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { NeuralNetwork } from '../src/ai/Network';
 import {
   baseScores,
+  bindUnloadFlush,
   clientId,
   fetchBaseModels,
   loadBaseModels,
@@ -49,6 +50,63 @@ const json = (data: unknown): Response =>
   });
 
 const flush = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Minimal window stub: bindUnloadFlush registers pagehide/pageshow on it,
+ * and the test dispatches those events by hand. `run` gets a dispatch
+ * function; the stub goes away when it returns.
+ */
+async function withWindowEvents(
+  run: (
+    dispatch: (type: string, event?: object) => void,
+  ) => void | Promise<void>,
+): Promise<void> {
+  const listeners = new Map<string, ((event: object) => void)[]>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      addEventListener: (type: string, listener: (event: object) => void) => {
+        const list = listeners.get(type) ?? [];
+        list.push(listener);
+        listeners.set(type, list);
+      },
+    },
+  });
+  try {
+    await run((type, event) => {
+      for (const listener of listeners.get(type) ?? []) listener(event ?? {});
+    });
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'window', original);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+}
+
+/**
+ * Captures the sendBeacon calls made while `run` executes. The blob bodies
+ * stay unread until the test asks for them, like in the browser.
+ */
+async function withBeacons<T>(
+  run: (beacons: { url: string; blob: Blob }[]) => Promise<T>,
+): Promise<T> {
+  const beacons: { url: string; blob: Blob }[] = [];
+  const nav = globalThis.navigator as Navigator & {
+    sendBeacon?: (url: string, blob: Blob) => boolean;
+  };
+  const had = 'sendBeacon' in nav;
+  const previous = nav.sendBeacon;
+  nav.sendBeacon = (url, blob) => {
+    beacons.push({ url: String(url), blob });
+    return true;
+  };
+  try {
+    return await run(beacons);
+  } finally {
+    if (had) nav.sendBeacon = previous;
+    else delete nav.sendBeacon;
+  }
+}
 
 /** Submit tests run with tiny paces and a clean slate, so no test leaves a
  * pending retry timer or a 60s cooldown that would leak into the next one. */
@@ -642,5 +700,85 @@ test('makeSubmitChecker with a globalScore hook gates on MIN_TRACKS', async () =
         expect(bodies[0].trackCount).toBe(10);
       },
     );
+  });
+});
+
+test('bindUnloadFlush saves on pagehide and sends qualifying models on a beacon', async () => {
+  const { store, storage } = makeStorage();
+  await withStorage(storage as Storage, async () => {
+    await withWindowEvents(async (dispatch) => {
+      await withBeacons(async (beacons) => {
+        let fetches = 0;
+        const originalFetch = globalThis.fetch;
+        globalThis.fetch = (() => {
+          fetches += 1;
+          return Promise.resolve(json({ created: 1 }));
+        }) as typeof fetch;
+        try {
+          quickPace();
+          recordBaseScores('cave', { cave_5: 100 });
+          const checker = makeSubmitChecker('cave');
+          let saves = 0;
+          bindUnloadFlush(() => {
+            saves += 1;
+            checker('cave_5', [brain(150)]);
+          });
+
+          dispatch('pagehide');
+
+          expect(saves).toBe(1);
+          expect(beacons.length).toBe(1);
+          const body = JSON.parse(await beacons[0].blob.text());
+          expect(body.game).toBe('cave');
+          expect(body.group).toBe('cave_5');
+          expect(body.score).toBe(150);
+          // a beacon cannot set headers: the client id rides in the body
+          expect(UUID_RE.test(body.clientId)).toBe(true);
+          // a queued beacon is recorded up front, so the next visit does not re-send it
+          expect(
+            JSON.parse(store.get('phantom_submitted_cave') || '[]').length,
+          ).toBe(1);
+          // the unload path never joins the fetch chain
+          expect(fetches).toBe(0);
+        } finally {
+          globalThis.fetch = originalFetch;
+        }
+      });
+    });
+  });
+});
+
+test('bindUnloadFlush returns submits to the fetch chain after a back-cache restore', async () => {
+  const { storage } = makeStorage();
+  await withStorage(storage as Storage, async () => {
+    await withWindowEvents(async (dispatch) => {
+      await withBeacons(async (beacons) => {
+        let calls = 0;
+        await withFetch(
+          () => {
+            calls += 1;
+            return json({ created: 1, ids: [] });
+          },
+          async () => {
+            quickPace();
+            recordBaseScores('cave', { cave_6: 100 });
+            const checker = makeSubmitChecker('cave');
+            bindUnloadFlush(() => undefined);
+
+            // the unload flush ran: nothing was queued on the fetch chain
+            dispatch('pagehide');
+            expect(calls).toBe(0);
+
+            // the page came back from the back/forward cache
+            dispatch('pageshow', { persisted: true });
+
+            checker('cave_6', [brain(150)]);
+            await flush();
+            expect(calls).toBe(1); // back on the fetch chain
+            expect(beacons.length).toBe(0); // no beacon after the restore
+          },
+        );
+      });
+    });
   });
 });

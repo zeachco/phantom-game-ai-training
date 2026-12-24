@@ -7,7 +7,11 @@ import {
   MixedNetwork,
 } from '../../ai/Mixed';
 import { NeuralNetwork } from '../../ai/Network';
-import { loadBaseModelsThen, makeSubmitChecker } from '../../ai/serverSync';
+import {
+  bindUnloadFlush,
+  loadBaseModelsThen,
+  makeSubmitChecker,
+} from '../../ai/serverSync';
 import type { SavedModel } from '../../ai/utils';
 import { initGameStorage, networkLevelSizes } from '../../ai/utils';
 import { Visualizer } from '../../ai/v2/Visualizer';
@@ -410,6 +414,13 @@ export default async (state: typeof defaultState) => {
     true,
   );
   initialize();
+  // The final flush: highway saves on promotion, but its submits are paced
+  // in the background; re-check every group on the way out so models still
+  // unsent go up on a sendBeacon instead of dying in the fetch chain.
+  bindUnloadFlush(() => {
+    for (const [group, models] of Object.entries(io.exportModels()))
+      checkHighwayModel(group, models);
+  });
   // paint the button states before the first frame, they load with their colors
   updateFollowButtons();
 
