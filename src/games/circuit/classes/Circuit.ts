@@ -18,6 +18,13 @@ export interface Segment {
   maxY: number;
 }
 
+/** one radial harmonic of the centerline radius */
+interface Wave {
+  freq: number;
+  amp: number;
+  phase: number;
+}
+
 interface MovingObstacleState {
   obstacle: Obstacle;
   index: number;
@@ -69,39 +76,46 @@ export class Circuit {
     this.#generate(mulberry32(seed));
   }
 
-  #generate(rng: Rng) {
-    const nonnegativeSeed = Math.max(0, this.seed);
-    const difficulty = Math.min(
+  /** how hard this map is: 0 on the easiest seed, 1 from
+   *  CIRCUIT_DIFFICULTY_SEED_BASE up */
+  #difficulty() {
+    return Math.min(
       1,
-      nonnegativeSeed / config.CIRCUIT_DIFFICULTY_SEED_BASE,
+      Math.max(0, this.seed) / config.CIRCUIT_DIFFICULTY_SEED_BASE,
     );
-    // Random harmonics of the radius start as four low frequencies for wide
-    // sweeping turns.  Extra waves use this same seeded stream, so maps stay
-    // deterministic while later seeds add more frequent, sharper curves.
-    const waves: { freq: number; amp: number; phase: number }[] = [];
-    for (let k = 0; k < config.CIRCUIT_BASE_HARMONICS; k++) {
-      waves.push({
-        freq: k + 2,
-        amp:
-          (0.25 + rng() * 0.75) *
-          (config.CIRCUIT_WAVINESS / config.CIRCUIT_BASE_HARMONICS) *
-          (1 + difficulty * config.CIRCUIT_BASE_AMPLITUDE_GROWTH),
-        phase: rng() * Math.PI * 2,
-      });
-    }
-    const extraHarmonics = Math.ceil(
-      difficulty * config.CIRCUIT_EXTRA_HARMONICS,
-    );
-    for (let k = 0; k < extraHarmonics; k++) {
-      waves.push({
-        freq: config.CIRCUIT_EXTRA_HARMONIC_START + k,
-        amp:
-          (0.25 + rng() * 0.75) *
-          (config.CIRCUIT_EXTRA_WAVINESS / config.CIRCUIT_EXTRA_HARMONICS) *
-          difficulty,
-        phase: rng() * Math.PI * 2,
-      });
-    }
+  }
+
+  /** the first and last centerline index a road feature may occupy: clear of
+   *  the spawn gap in front of the start line, and of the closing bend */
+  get #featureStart() {
+    const per = this.length / this.points.length;
+    return Math.round((config.SPAWN_OFFSET + 250) / per) + 1;
+  }
+
+  get #featureEnd() {
+    return this.points.length - 4;
+  }
+
+  /**
+   * Build the whole track, one named stage per concern. The stages run in
+   * this order and share one seeded random stream, so a seed always builds
+   * the same map.
+   */
+  #generate(rng: Rng) {
+    const difficulty = this.#difficulty();
+    this.#buildCenterline(buildWaves(rng, difficulty));
+    const { sectionSide } = this.#buildLaneSections(rng);
+    this.#buildEdges();
+    this.#buildRoadGrid();
+    this.#buildSegments();
+    this.#buildCheckpoints();
+    this.#buildObstacles(rng, difficulty);
+    this.#buildPaths(sectionSide);
+  }
+
+  /** The centerline: sample the radial curve by angle, re-pace it at even
+   *  arc length, then measure it and frame it with tangents and normals. */
+  #buildCenterline(waves: Wave[]) {
     const radius = (t: number) => {
       let r = config.CIRCUIT_BASE_RADIUS;
       for (let i = 0; i < waves.length; i++) {
@@ -146,12 +160,14 @@ export class Circuit {
       this.tangents.push({ x: tx, y: ty });
       this.normals.push({ x: -ty, y: tx });
     }
+  }
 
+  /** The lane-width profile. A few sections close or open one lane at a
+   *  time, each on one edge only, so the lanes that stay open keep their
+   *  boundaries. Returns the edge every point pinches, for the dividers. */
+  #buildLaneSections(rng: Rng) {
+    const n = this.points.length;
     const half = config.ROAD_WIDTH / 2;
-    const per = this.length / n;
-    const first = Math.round((config.SPAWN_OFFSET + 250) / per) + 1;
-    const last = n - 4;
-
     const laneWidth = config.ROAD_LANE_WIDTH;
     const leftHalf = new Array<number>(n).fill(half);
     const rightHalf = new Array<number>(n).fill(half);
@@ -172,8 +188,8 @@ export class Circuit {
     const sectionLengths = targets.map(
       (target) => hold + 2 * transition * Math.abs(config.ROAD_LANES - target),
     );
-    const profileStart = first + 8;
-    const profileEnd = last - 8;
+    const profileStart = this.#featureStart + 8;
+    const profileEnd = this.#featureEnd - 8;
     const totalSectionLength = sectionLengths.reduce(
       (sum, value) => sum + value,
       0,
@@ -228,22 +244,91 @@ export class Circuit {
     }
     this.leftHalf = leftHalf;
     this.rightHalf = rightHalf;
+    return { sectionSide };
+  }
 
+  /** The two road edges, pushed out from the centerline by each half width. */
+  #buildEdges() {
+    const n = this.points.length;
     for (let i = 0; i < n; i++) {
       const p = this.points[i];
       const nm = this.normals[i];
       this.left.push({
-        x: p.x + nm.x * leftHalf[i],
-        y: p.y + nm.y * leftHalf[i],
+        x: p.x + nm.x * this.leftHalf[i],
+        y: p.y + nm.y * this.leftHalf[i],
       });
       this.right.push({
-        x: p.x - nm.x * rightHalf[i],
-        y: p.y - nm.y * rightHalf[i],
+        x: p.x - nm.x * this.rightHalf[i],
+        y: p.y - nm.y * this.rightHalf[i],
       });
     }
+  }
 
-    this.#buildRoadGrid();
+  /** The uniform grid the per-car road membership query searches: every
+   *  centerline segment registered in the cells its padded box touches. */
+  #buildRoadGrid() {
+    const padding = config.ROAD_MAX_LANES * config.ROAD_LANE_WIDTH + 4;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const point of this.points) {
+      if (point.x < minX) minX = point.x;
+      if (point.y < minY) minY = point.y;
+      if (point.x > maxX) maxX = point.x;
+      if (point.y > maxY) maxY = point.y;
+    }
 
+    this.#roadGridMinX =
+      Math.floor((minX - padding) / this.#roadCellSize) * this.#roadCellSize;
+    this.#roadGridMinY =
+      Math.floor((minY - padding) / this.#roadCellSize) * this.#roadCellSize;
+    const gridMaxX =
+      Math.ceil((maxX + padding) / this.#roadCellSize) * this.#roadCellSize;
+    const gridMaxY =
+      Math.ceil((maxY + padding) / this.#roadCellSize) * this.#roadCellSize;
+    this.#roadGridWidth = Math.ceil(
+      (gridMaxX - this.#roadGridMinX) / this.#roadCellSize,
+    );
+    this.#roadGridHeight = Math.ceil(
+      (gridMaxY - this.#roadGridMinY) / this.#roadCellSize,
+    );
+
+    this.#roadGrid.clear();
+    for (let i = 0; i < this.points.length; i++) {
+      const a = this.points[i];
+      const b = this.points[(i + 1) % this.points.length];
+      const minCellX = Math.floor(
+        (Math.min(a.x, b.x) - padding - this.#roadGridMinX) /
+          this.#roadCellSize,
+      );
+      const maxCellX = Math.floor(
+        (Math.max(a.x, b.x) + padding - this.#roadGridMinX) /
+          this.#roadCellSize,
+      );
+      const minCellY = Math.floor(
+        (Math.min(a.y, b.y) - padding - this.#roadGridMinY) /
+          this.#roadCellSize,
+      );
+      const maxCellY = Math.floor(
+        (Math.max(a.y, b.y) + padding - this.#roadGridMinY) /
+          this.#roadCellSize,
+      );
+      for (let cellY = minCellY; cellY <= maxCellY; cellY++) {
+        for (let cellX = minCellX; cellX <= maxCellX; cellX++) {
+          const key = cellX + cellY * this.#roadGridWidth;
+          const cell = this.#roadGrid.get(key);
+          if (cell) cell.push(i);
+          else this.#roadGrid.set(key, [i]);
+        }
+      }
+    }
+  }
+
+  /** The boundary edges, decimated into the segments the sensor rays bounce
+   *  off, each with its precomputed box. */
+  #buildSegments() {
+    const n = this.points.length;
     const pushSegments = (bound: Vector[]) => {
       for (let i = 0; i < n; i += config.SENSOR_DECIMATION) {
         const a = bound[i];
@@ -260,7 +345,11 @@ export class Circuit {
     };
     pushSegments(this.left);
     pushSegments(this.right);
+  }
 
+  /** The gates across the road, one per even step around the loop. */
+  #buildCheckpoints() {
+    const n = this.points.length;
     for (let i = 0; i < config.CHECKPOINTS; i++) {
       const idx = Math.round((i / config.CHECKPOINTS) * n) % n;
       this.checkpoints.push(
@@ -273,10 +362,19 @@ export class Circuit {
         ),
       );
     }
+  }
 
-    // Obstacles use the same seeded stream as the road and always remain
-    // round, leaving a useful lane around each one. Edge-anchored obstacles
-    // are centered on the boundary, so half of the obstacle can sit off-road.
+  /** The obstacles: evenly spaced slots over the open part of the road, each
+   *  filled by a short attempt sequence inside its own slot.
+   *
+   *  Obstacles use the same seeded stream as the road and always remain
+   *  round, leaving a useful lane around each one. Edge-anchored obstacles
+   *  are centered on the boundary, so half of the obstacle can sit off-road. */
+  #buildObstacles(rng: Rng, difficulty: number) {
+    const n = this.points.length;
+    const laneWidth = config.ROAD_LANE_WIDTH;
+    const first = this.#featureStart;
+    const last = this.#featureEnd;
     this.obstacles = [];
     this.#movingObstacles = [];
     this.#obstacleFlashPhase = 0;
@@ -353,9 +451,10 @@ export class Circuit {
       // Center edge-anchored obstacles on the boundary rather than placing
       // their outer edge flush with it. This lets half the obstacle overlap
       // the shoulder while the remaining road still has a full passable lane.
-      const edgeOffset = rng() < 0.5 ? leftHalf[idx] : -rightHalf[idx];
+      const edgeOffset =
+        rng() < 0.5 ? this.leftHalf[idx] : -this.rightHalf[idx];
       const off = moving
-        ? leftHalf[idx] - crossHalf
+        ? this.leftHalf[idx] - crossHalf
         : twoLaneRoad
           ? edgeOffset
           : minWithGap <= maxWithGap && rng() > 0.25
@@ -413,7 +512,14 @@ export class Circuit {
         }
       }
     }
+  }
 
+  /** The static draw paths: the road strip between the two edges, the edges
+   *  themselves, and the lane dividers, which follow the edge that stays put
+   *  through each section. */
+  #buildPaths(sectionSide: ('left' | 'right')[]) {
+    const n = this.points.length;
+    const laneWidth = config.ROAD_LANE_WIDTH;
     const loopPath = (pts: Vector[]) => {
       const path = new Path2D();
       path.moveTo(pts[0].x, pts[0].y);
@@ -436,13 +542,14 @@ export class Circuit {
       for (let step = 0; step <= n; step++) {
         const i = step % n;
         const stableEdge =
-          sectionSide[i] === 'left' ? -rightHalf[i] : leftHalf[i];
+          sectionSide[i] === 'left' ? -this.rightHalf[i] : this.leftHalf[i];
         const direction = sectionSide[i] === 'left' ? 1 : -1;
         const off = stableEdge + direction * divider * laneWidth;
         // Divider slots are measured from the untouched edge.  Thus only the
         // boundary of a lane being closed reaches the moving edge; all
         // unaffected lane boundaries remain separate through the transition.
-        const valid = off > -rightHalf[i] + 1e-6 && off < leftHalf[i] - 1e-6;
+        const valid =
+          off > -this.rightHalf[i] + 1e-6 && off < this.leftHalf[i] - 1e-6;
         if (valid) {
           const p = this.points[i];
           if (!drawing)
@@ -596,65 +703,6 @@ export class Circuit {
     return lateral >= -right - 4 && lateral <= left + 4;
   }
 
-  #buildRoadGrid() {
-    const padding = config.ROAD_MAX_LANES * config.ROAD_LANE_WIDTH + 4;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const point of this.points) {
-      if (point.x < minX) minX = point.x;
-      if (point.y < minY) minY = point.y;
-      if (point.x > maxX) maxX = point.x;
-      if (point.y > maxY) maxY = point.y;
-    }
-
-    this.#roadGridMinX =
-      Math.floor((minX - padding) / this.#roadCellSize) * this.#roadCellSize;
-    this.#roadGridMinY =
-      Math.floor((minY - padding) / this.#roadCellSize) * this.#roadCellSize;
-    const gridMaxX =
-      Math.ceil((maxX + padding) / this.#roadCellSize) * this.#roadCellSize;
-    const gridMaxY =
-      Math.ceil((maxY + padding) / this.#roadCellSize) * this.#roadCellSize;
-    this.#roadGridWidth = Math.ceil(
-      (gridMaxX - this.#roadGridMinX) / this.#roadCellSize,
-    );
-    this.#roadGridHeight = Math.ceil(
-      (gridMaxY - this.#roadGridMinY) / this.#roadCellSize,
-    );
-
-    this.#roadGrid.clear();
-    for (let i = 0; i < this.points.length; i++) {
-      const a = this.points[i];
-      const b = this.points[(i + 1) % this.points.length];
-      const minCellX = Math.floor(
-        (Math.min(a.x, b.x) - padding - this.#roadGridMinX) /
-          this.#roadCellSize,
-      );
-      const maxCellX = Math.floor(
-        (Math.max(a.x, b.x) + padding - this.#roadGridMinX) /
-          this.#roadCellSize,
-      );
-      const minCellY = Math.floor(
-        (Math.min(a.y, b.y) - padding - this.#roadGridMinY) /
-          this.#roadCellSize,
-      );
-      const maxCellY = Math.floor(
-        (Math.max(a.y, b.y) + padding - this.#roadGridMinY) /
-          this.#roadCellSize,
-      );
-      for (let cellY = minCellY; cellY <= maxCellY; cellY++) {
-        for (let cellX = minCellX; cellX <= maxCellX; cellX++) {
-          const key = cellX + cellY * this.#roadGridWidth;
-          const cell = this.#roadGrid.get(key);
-          if (cell) cell.push(i);
-          else this.#roadGrid.set(key, [i]);
-        }
-      }
-    }
-  }
-
   #roadCellKey(x: number, y: number) {
     const cellX = Math.floor((x - this.#roadGridMinX) / this.#roadCellSize);
     const cellY = Math.floor((y - this.#roadGridMinY) / this.#roadCellSize);
@@ -704,6 +752,35 @@ export class Circuit {
       ctx.stroke(this.edgePaths[i]);
     }
   }
+}
+
+/** The radius harmonics. Four low frequencies give wide sweeping turns;
+ *  extra waves come from the same seeded stream, so later seeds add more
+ *  frequent, sharper curves while every map stays deterministic. */
+function buildWaves(rng: Rng, difficulty: number): Wave[] {
+  const waves: Wave[] = [];
+  for (let k = 0; k < config.CIRCUIT_BASE_HARMONICS; k++) {
+    waves.push({
+      freq: k + 2,
+      amp:
+        (0.25 + rng() * 0.75) *
+        (config.CIRCUIT_WAVINESS / config.CIRCUIT_BASE_HARMONICS) *
+        (1 + difficulty * config.CIRCUIT_BASE_AMPLITUDE_GROWTH),
+      phase: rng() * Math.PI * 2,
+    });
+  }
+  const extraHarmonics = Math.ceil(difficulty * config.CIRCUIT_EXTRA_HARMONICS);
+  for (let k = 0; k < extraHarmonics; k++) {
+    waves.push({
+      freq: config.CIRCUIT_EXTRA_HARMONIC_START + k,
+      amp:
+        (0.25 + rng() * 0.75) *
+        (config.CIRCUIT_EXTRA_WAVINESS / config.CIRCUIT_EXTRA_HARMONICS) *
+        difficulty,
+      phase: rng() * Math.PI * 2,
+    });
+  }
+  return waves;
 }
 
 /** In the canvas coordinate system, positive curvature turns the car right. */

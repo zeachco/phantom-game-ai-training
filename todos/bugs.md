@@ -27,6 +27,7 @@
 - [ ] The four `main.ts` files repeat the same HUD scaffold composition
       (stage, canvas, storage, scoreboard, side panel, cockpit, frame meter,
       legend, loop); a `createHudScaffold` helper would shrink each.
-- [ ] `Circuit.#generate` is one 395-line function
-      (`src/games/circuit/classes/Circuit.ts`); split into named stages like the
-      cave and climb loops already are.
+- [x] `Circuit.#generate` was one 395-line function
+      (`src/games/circuit/classes/Circuit.ts`); it is now eight named build
+      stages. Every map is byte-identical over 69 seeds, and a fingerprint
+      test pins the order the seeded draws are consumed (done 2026-12-24)
