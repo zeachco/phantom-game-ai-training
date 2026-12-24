@@ -36,6 +36,7 @@ import { createSidePanel } from '../../utilities/sidePanel';
 import { GameLoop } from '../../utilities/three/GameLoop';
 import { readSeedFromHash, writeSeedToHash } from '../../utilities/urlSeed';
 import type { Ball } from './classes/Ball';
+import type { Cave } from './classes/Cave';
 import { CaveRace } from './classes/CaveRace';
 import { ChaseCamera } from './classes/ChaseCamera';
 import { config, isDemo } from './classes/Config';
@@ -423,24 +424,44 @@ export default async (state: CaveState) => {
   const loop = new GameLoop();
   let accumulator = 0;
   loop.play((_elapsed, dt) => {
+    const now = gameNow();
+    stepSimulation(now, dt);
+    followed = followedBall();
+    if (followed !== previousFollowed) {
+      previousFollowed = followed;
+      jumpSamples.length = 0;
+    }
+    syncBallMeshes(followed);
+    const cave = state.cave;
+    if (!cave) return;
+    updateScene(followed, cave);
+    updateCockpit(followed);
+    renderer.render(scene, camera);
+    layoutViewport();
+    syncPanel(followed);
+    if (now - lastHud > 50) {
+      lastHud = now;
+      updateHud(followed);
+    }
+  });
+
+  /** The fixed 60 Hz world step: race simulation plus the frame meter. */
+  function stepSimulation(now: number, dt: number) {
     // Keep physics, AI and race timers at 60 Hz on every display. Limit
     // catch-up after tab suspension so it cannot spiral into a long frame.
     accumulator = Math.min(accumulator + dt, 5 / 60);
-    const now = gameNow();
     while (accumulator >= 1 / 60) {
       accumulator -= 1 / 60;
       race.update(now);
       // one sim frame per fixed step, not per display refresh
       frameMeter.tick(now);
     }
+  }
 
+  /** One mesh per ball: create the missing ones, place the visible ones and
+   *  dispose the meshes of balls that left the pool. */
+  function syncBallMeshes(followed: Ball) {
     const balls = state.balls;
-    followed = followedBall();
-    if (followed !== previousFollowed) {
-      previousFollowed = followed;
-      jumpSamples.length = 0;
-    }
-
     drawBudget.begin(balls.length);
     const seen = new Set<string>();
     for (const ball of balls) {
@@ -477,9 +498,11 @@ export default async (state: CaveState) => {
       });
       ballMeshes.delete(label);
     }
+  }
 
-    const cave = state.cave;
-    if (!cave) return;
+  /** The followed ball's world: sensor rays, chase camera, torch lights and
+   *  the next-gate ring highlight. */
+  function updateScene(followed: Ball, cave: Cave) {
     const showRays = followed.useAI && !followed.damaged;
     sensorViz.update(followed, showRays);
     chaseCamera.update(camera, followed, cave);
@@ -500,91 +523,94 @@ export default async (state: CaveState) => {
       gate.visible = Math.abs(cave.gatePositions[i] - followed.s) < 900;
       gate.scale.setScalar(i === followed.nextGate ? 1.06 : 1);
     }
+  }
 
-    const isFollowedAlive = !followed.damaged;
-    cockpit.show(isFollowedAlive ? followed.color : null);
-    if (isFollowedAlive) {
-      jumpSamples.push(followed.controls.jumpHeld ? 1 : 0);
-      if (jumpSamples.length > JUMP_HISTORY)
-        jumpSamples.splice(0, jumpSamples.length - JUMP_HISTORY);
-      drawGamepadControls(cockpit.ctx, {
-        x: followed.controls.moveX,
-        y: followed.controls.moveY,
-        color: followed.color,
-        action: followed.controls.jumpHeld,
-        actionLabel: 'JUMP',
-        actionHistory: jumpSamples,
-      });
-    }
+  /** The cockpit mimics the followed ball: colour, jump history and the
+   *  gamepad indicator. Hidden while the ball is dead. */
+  function updateCockpit(followed: Ball) {
+    const alive = !followed.damaged;
+    cockpit.show(alive ? followed.color : null);
+    if (!alive) return;
+    jumpSamples.push(followed.controls.jumpHeld ? 1 : 0);
+    if (jumpSamples.length > JUMP_HISTORY)
+      jumpSamples.splice(0, jumpSamples.length - JUMP_HISTORY);
+    drawGamepadControls(cockpit.ctx, {
+      x: followed.controls.moveX,
+      y: followed.controls.moveY,
+      color: followed.color,
+      action: followed.controls.jumpHeld,
+      actionLabel: 'JUMP',
+      actionHistory: jumpSamples,
+    });
+  }
 
-    renderer.render(scene, camera);
-    layoutViewport();
-    // The human ball has a stub brain, so keep showing the best racing AI
-    // while the player drives.
+  /** The human ball has a stub brain, so keep showing the best racing AI
+   *  while the player drives. */
+  function syncPanel(followed: Ball) {
     const visualized = followed.useAI
       ? followed
       : state.balls.find((ball) => ball.useAI && !ball.damaged);
     panel.syncFollowed(neuralVisualizer, visualized);
-    if (now - lastHud > 50) {
-      lastHud = now;
-      updateFollowButtons();
-      const followedIndex = balls.indexOf(followed);
-      const rank =
-        1 +
-        balls.filter(
-          (ball, index) =>
-            ball.s > followed.s ||
-            (ball.s === followed.s && index < followedIndex),
-        ).length;
-      positionValue.textContent = String(rank);
-      positionTotal.textContent = `/${balls.length}`;
-      position.setAttribute(
-        'aria-label',
-        `Position ${rank} of ${balls.length}`,
-      );
-      race.refreshLeaderboard();
-      scoreBoard.update(
-        populationLine(state.living, state.balls.length, 'balls'),
-        scoreBoardRows(state),
-      );
-      if (!isFollowedAlive) return;
-      const gateNumber = Math.min(followed.nextGate + 1, config.GATES_PER_SEED);
-      gateCountEl.textContent = `gate ${gateNumber}/${config.GATES_PER_SEED}`;
-      gateFramesEl.textContent = `gate ${followed.framesSinceLastGate}f`;
-      totalFramesEl.textContent = `total ${followed.totalRaceFrames}f`;
-      speedo.set(followed.speed);
+  }
 
-      gateTiming.label.textContent =
-        followed.completedGateIndex < 0
-          ? 'gate'
-          : `gate${followed.completedGateIndex + 1}`;
-      updateTimingLine(
-        gateTiming,
-        followed.completedGateIndex < 0 ? null : followed.completedGateFrames,
-        null,
-      );
-      updateTimingLine(
-        finishTiming,
-        followed.lastFinishFrames > 0 ? followed.lastFinishFrames : null,
-        null,
-      );
+  /** The throttled HUD tick: position, leaderboard, score board and the
+   *  followed ball's gate, timing and stats readouts. */
+  function updateHud(followed: Ball) {
+    const balls = state.balls;
+    updateFollowButtons();
+    const followedIndex = balls.indexOf(followed);
+    const rank =
+      1 +
+      balls.filter(
+        (ball, index) =>
+          ball.s > followed.s ||
+          (ball.s === followed.s && index < followedIndex),
+      ).length;
+    positionValue.textContent = String(rank);
+    positionTotal.textContent = `/${balls.length}`;
+    position.setAttribute('aria-label', `Position ${rank} of ${balls.length}`);
+    race.refreshLeaderboard();
+    scoreBoard.update(
+      populationLine(state.living, state.balls.length, 'balls'),
+      scoreBoardRows(state),
+    );
+    if (followed.damaged) return;
+    const gateNumber = Math.min(followed.nextGate + 1, config.GATES_PER_SEED);
+    gateCountEl.textContent = `gate ${gateNumber}/${config.GATES_PER_SEED}`;
+    gateFramesEl.textContent = `gate ${followed.framesSinceLastGate}f`;
+    totalFramesEl.textContent = `total ${followed.totalRaceFrames}f`;
+    speedo.set(followed.speed);
 
-      cockpit.gauge?.set(
-        followed.sectionFramesRemaining / config.SECTION_BUDGET_FRAMES,
-        followed.sectionFramesRemaining,
-      );
+    gateTiming.label.textContent =
+      followed.completedGateIndex < 0
+        ? 'gate'
+        : `gate${followed.completedGateIndex + 1}`;
+    updateTimingLine(
+      gateTiming,
+      followed.completedGateIndex < 0 ? null : followed.completedGateFrames,
+      null,
+    );
+    updateTimingLine(
+      finishTiming,
+      followed.lastFinishFrames > 0 ? followed.lastFinishFrames : null,
+      null,
+    );
 
-      // the group's live score store, so a mixed ball reads the mixed record
-      cockpit.setStats(
-        followedStatsLines(
-          followed.brain,
-          followed.brainLayers,
-          race.groups,
-          race.seed,
-        ),
-      );
-    }
-  });
+    cockpit.gauge?.set(
+      followed.sectionFramesRemaining / config.SECTION_BUDGET_FRAMES,
+      followed.sectionFramesRemaining,
+    );
+
+    // the group's live score store, so a mixed ball reads the mixed record
+    cockpit.setStats(
+      followedStatsLines(
+        followed.brain,
+        followed.brainLayers,
+        race.groups,
+        race.seed,
+      ),
+    );
+  }
 
   window.addEventListener('resize', () => {
     // force layoutViewport to reapply the split at the new window size

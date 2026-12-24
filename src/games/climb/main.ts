@@ -252,153 +252,21 @@ export default async (state: typeof defaultState) => {
   loop.play(
     (_es, _dt, paused) => {
       const now = gameNow();
-      if (!paused) frameMeter.tick(now);
-      // the simulation freezes while paused, but the camera and the render
-      // below keep updating on the frozen scene
-      if (state.playing && !paused) {
-        race.update(now);
-        // the first drive input takes the camera to the human player
-        const h = state.human;
-        if (h?.controls.playerActive && !h.damaged) humanFollow = true;
-      }
-
+      stepSimulation(now, paused);
       const domUpdateDue = shouldUpdateDom(now);
-      if (domUpdateDue) {
-        race.refreshLeaderboard();
-        updateFollowButtons();
-        seedLabel.textContent = `seed ${race.seed}`;
-        if (race.seedChangeAt) {
-          const remaining = Math.max(0, race.seedChangeAt - now);
-          const tenths = Math.floor(remaining / 100);
-          seedCountdown.hidden = false;
-          if (tenths !== lastCountdownTenths) {
-            lastCountdownTenths = tenths;
-            seedCountdown.textContent = `next tower in ${(tenths / 10).toFixed(1)}s`;
-          }
-        } else {
-          seedCountdown.hidden = true;
-        }
-      }
-
+      if (domUpdateDue) updateHud(now);
       // the game canvas keeps whatever width the open panel leaves
-      const gameWidth = panel.contentWidth();
-      resizeCanvas(gameCanvas, gameCtx, gameWidth, window.innerHeight);
-
-      // camera: the whole tower width always fits and centers the followed
-      // player's body. It targets location only; velocity never predicts the
-      // direction of travel.
-      const scale = Math.min(
-        gameCanvas.height / VIEW_HEIGHT,
-        gameCanvas.width / (config.TOWER_WIDTH + 40),
-      );
-      const viewH = gameCanvas.height / scale;
-      const viewW = gameCanvas.width / scale;
-      const followed = followedPlayer();
-      if (state.playing) {
-        // camTop is the bottom edge of the viewport, so convert the desired
-        // centre into its lower edge before applying the world-floor clamp.
-        const cameraCenter = followed
-          ? climbCameraCenterY(followed, viewH)
-          : climbCameraCenterY({ y: state.highestY }, viewH);
-        const target = Math.max(0, cameraCenter - viewH * 0.5);
-        if (!camSet) {
-          camTop = 0;
-          camSet = true;
-        }
-        camTop += (target - camTop) * CAMERA_LERP;
-      }
-      state.camY = camTop;
-
-      const offsetX = (viewW / 2 - config.TOWER_WIDTH / 2) * scale;
-      const offsetY = (camTop + viewH) * scale;
-
-      // sky
-      const sky = gameCtx.createLinearGradient(0, 0, 0, gameCanvas.height);
-      sky.addColorStop(0, config.SKY_TOP);
-      sky.addColorStop(1, config.SKY_BOTTOM);
-      gameCtx.fillStyle = sky;
-      gameCtx.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
-
-      // parallax clouds, deterministic per screen position
-      drawClouds(
+      resizeCanvas(
+        gameCanvas,
         gameCtx,
-        gameCanvas.width,
-        gameCanvas.height,
-        camTop,
-        scale,
-        now,
+        panel.contentWidth(),
+        window.innerHeight,
       );
-
-      gameCtx.save();
-      gameCtx.setTransform(scale, 0, 0, -scale, offsetX, offsetY);
-      const viewMinY = camTop - 40;
-      const viewMaxY = camTop + viewH + 40;
-
-      state.tower?.draw(gameCtx, viewMinY, viewMaxY);
-
-      // climbers, the followed one and the human last
-      drawBudget.begin(state.players.length);
-      const margin = 30;
-      for (const p of state.players) {
-        if (p === state.human || p === followed) continue;
-        const keep = p.brain?.mutationIndex === 0;
-        if (
-          !keep &&
-          (p.y < viewMinY ||
-            p.y > viewMaxY ||
-            p.x < -margin ||
-            p.x > config.TOWER_WIDTH + margin ||
-            !drawBudget.consume())
-        )
-          continue;
-        p.draw(gameCtx, now, false);
-      }
-      drawBudget.end();
-      if (followed) followed.draw(gameCtx, now, true);
-      if (state.human && state.human !== followed)
-        state.human.draw(gameCtx, now, false);
-      gameCtx.restore();
-
-      // the cockpit mimics the followed climber, hidden while it is dead
-      if (domUpdateDue) {
-        cockpit.show(followed && !followed.damaged ? followed.color : null);
-        cockpit.stats.classList.toggle(
-          'hidden',
-          !neuralVisualizer.renderStats || !followed?.brain,
-        );
-        platformValue.textContent = String(followed?.bestPlatform ?? 0);
-        scoreBoard.update(
-          populationLine(state.living, state.population, 'climbers'),
-          scoreBoardRows(state),
-        );
-      }
-      if (followed) {
-        const c = followed.controls;
-        jumpSamples.push(c.jumpHeld ? 1 : 0);
-        if (jumpSamples.length > JUMP_HISTORY) jumpSamples.shift();
-        drawGamepadControls(cockpit.ctx, {
-          x: c.right - c.left,
-          y: 0,
-          color: followed.color,
-          action: c.jumpHeld,
-          actionLabel: 'JUMP',
-          actionHistory: jumpSamples,
-        });
-        comboEl.hidden = followed.comboValue < 2;
-        comboEl.textContent = `x${followed.comboValue}`;
-        floorEl.textContent = `floor ${Math.round(followed.brain?.score ?? 0)}`;
-        if (followed.brain && neuralVisualizer.renderStats)
-          updateBrainStats(followed.brain, followed);
-        // The gauge drains while the followed climber fails to set a new
-        // height record; at zero the stall death hits humans and AIs alike.
-        const budget = Math.max(
-          0,
-          config.HEIGHT_BUDGET_FRAMES - followed.stallFrames,
-        );
-        cockpit.gauge?.set(budget / config.HEIGHT_BUDGET_FRAMES, budget);
-      }
-
-      panel.syncFollowed(neuralVisualizer, followed);
+      const followed = followedPlayer();
+      const view = updateCamera(followed);
+      drawWorld(followed, now, view);
+      updateCockpit(followed, domUpdateDue);
+      syncPanel(followed);
     },
     {
       maxFps: config.HUMAN_FPS_CAP,
@@ -410,6 +278,171 @@ export default async (state: typeof defaultState) => {
         !state.human.damaged,
     },
   );
+
+  /** The world step: frame meter, race simulation and the first-drive camera
+   *  handover. Freezes while paused. */
+  function stepSimulation(now: number, paused: boolean) {
+    if (!paused) frameMeter.tick(now);
+    // the simulation freezes while paused, but the camera and the render
+    // below keep updating on the frozen scene
+    if (state.playing && !paused) {
+      race.update(now);
+      // the first drive input takes the camera to the human player
+      const h = state.human;
+      if (h?.controls.playerActive && !h.damaged) humanFollow = true;
+    }
+  }
+
+  /** The throttled HUD tick: leaderboard, follow buttons, seed label and the
+   *  next-tower countdown. */
+  function updateHud(now: number) {
+    race.refreshLeaderboard();
+    updateFollowButtons();
+    seedLabel.textContent = `seed ${race.seed}`;
+    if (race.seedChangeAt) {
+      const remaining = Math.max(0, race.seedChangeAt - now);
+      const tenths = Math.floor(remaining / 100);
+      seedCountdown.hidden = false;
+      if (tenths !== lastCountdownTenths) {
+        lastCountdownTenths = tenths;
+        seedCountdown.textContent = `next tower in ${(tenths / 10).toFixed(1)}s`;
+      }
+    } else {
+      seedCountdown.hidden = true;
+    }
+  }
+
+  /** The camera: the whole tower width always fits and centers the followed
+   *  player's body. It targets location only; velocity never predicts the
+   *  direction of travel. Returns the view metrics the world draw needs. */
+  function updateCamera(followed: Player | undefined) {
+    const scale = Math.min(
+      gameCanvas.height / VIEW_HEIGHT,
+      gameCanvas.width / (config.TOWER_WIDTH + 40),
+    );
+    const viewH = gameCanvas.height / scale;
+    const viewW = gameCanvas.width / scale;
+    if (state.playing) {
+      // camTop is the bottom edge of the viewport, so convert the desired
+      // centre into its lower edge before applying the world-floor clamp.
+      const cameraCenter = followed
+        ? climbCameraCenterY(followed, viewH)
+        : climbCameraCenterY({ y: state.highestY }, viewH);
+      const target = Math.max(0, cameraCenter - viewH * 0.5);
+      if (!camSet) {
+        camTop = 0;
+        camSet = true;
+      }
+      camTop += (target - camTop) * CAMERA_LERP;
+    }
+    state.camY = camTop;
+    return { scale, viewH, viewW };
+  }
+
+  /** The world: sky, parallax clouds, the tower and the climbers, drawn in
+   *  the camera's view metrics. */
+  function drawWorld(
+    followed: Player | undefined,
+    now: number,
+    view: { scale: number; viewH: number; viewW: number },
+  ) {
+    const { scale, viewH, viewW } = view;
+    const offsetX = (viewW / 2 - config.TOWER_WIDTH / 2) * scale;
+    const offsetY = (camTop + viewH) * scale;
+
+    // sky
+    const sky = gameCtx.createLinearGradient(0, 0, 0, gameCanvas.height);
+    sky.addColorStop(0, config.SKY_TOP);
+    sky.addColorStop(1, config.SKY_BOTTOM);
+    gameCtx.fillStyle = sky;
+    gameCtx.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+    // parallax clouds, deterministic per screen position
+    drawClouds(
+      gameCtx,
+      gameCanvas.width,
+      gameCanvas.height,
+      camTop,
+      scale,
+      now,
+    );
+
+    gameCtx.save();
+    gameCtx.setTransform(scale, 0, 0, -scale, offsetX, offsetY);
+    const viewMinY = camTop - 40;
+    const viewMaxY = camTop + viewH + 40;
+
+    state.tower?.draw(gameCtx, viewMinY, viewMaxY);
+
+    // climbers, the followed one and the human last
+    drawBudget.begin(state.players.length);
+    const margin = 30;
+    for (const p of state.players) {
+      if (p === state.human || p === followed) continue;
+      const keep = p.brain?.mutationIndex === 0;
+      if (
+        !keep &&
+        (p.y < viewMinY ||
+          p.y > viewMaxY ||
+          p.x < -margin ||
+          p.x > config.TOWER_WIDTH + margin ||
+          !drawBudget.consume())
+      )
+        continue;
+      p.draw(gameCtx, now, false);
+    }
+    drawBudget.end();
+    if (followed) followed.draw(gameCtx, now, true);
+    if (state.human && state.human !== followed)
+      state.human.draw(gameCtx, now, false);
+    gameCtx.restore();
+  }
+
+  /** The cockpit mimics the followed climber: hidden while it is dead, with
+   *  the jump history, combo, floor and height-budget gauge. */
+  function updateCockpit(followed: Player | undefined, domUpdateDue: boolean) {
+    if (domUpdateDue) {
+      cockpit.show(followed && !followed.damaged ? followed.color : null);
+      cockpit.stats.classList.toggle(
+        'hidden',
+        !neuralVisualizer.renderStats || !followed?.brain,
+      );
+      platformValue.textContent = String(followed?.bestPlatform ?? 0);
+      scoreBoard.update(
+        populationLine(state.living, state.population, 'climbers'),
+        scoreBoardRows(state),
+      );
+    }
+    if (!followed) return;
+    const c = followed.controls;
+    jumpSamples.push(c.jumpHeld ? 1 : 0);
+    if (jumpSamples.length > JUMP_HISTORY) jumpSamples.shift();
+    drawGamepadControls(cockpit.ctx, {
+      x: c.right - c.left,
+      y: 0,
+      color: followed.color,
+      action: c.jumpHeld,
+      actionLabel: 'JUMP',
+      actionHistory: jumpSamples,
+    });
+    comboEl.hidden = followed.comboValue < 2;
+    comboEl.textContent = `x${followed.comboValue}`;
+    floorEl.textContent = `floor ${Math.round(followed.brain?.score ?? 0)}`;
+    if (followed.brain && neuralVisualizer.renderStats)
+      updateBrainStats(followed.brain, followed);
+    // The gauge drains while the followed climber fails to set a new
+    // height record; at zero the stall death hits humans and AIs alike.
+    const budget = Math.max(
+      0,
+      config.HEIGHT_BUDGET_FRAMES - followed.stallFrames,
+    );
+    cockpit.gauge?.set(budget / config.HEIGHT_BUDGET_FRAMES, budget);
+  }
+
+  /** The network visualizer follows the same player as the camera. */
+  function syncPanel(followed: Player | undefined) {
+    panel.syncFollowed(neuralVisualizer, followed);
+  }
 
   /** Rebuild the inline stats block of the followed brain; the DOM is only
    *  touched when the rendered text changes, so a steady frame is cheap. */
