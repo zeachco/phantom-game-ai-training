@@ -26,6 +26,15 @@ function isFiniteNumber(value: unknown): value is number {
 const MAX_SLOT_IDS = 64;
 const MAX_SLOT_ID_LENGTH = 64;
 
+// The games build at most MAX_NETWORK_LAYERS + 1 levels (circuit: 9 hidden
+// layers, see src/games/circuit/classes/Config.ts) and at most 64-wide
+// matrices (the mixed brain's experts, bounded by MAX_SLOT_IDS above). The
+// caps leave headroom over those real shapes and reject hand-crafted
+// payloads that would otherwise store megabytes of weights per brain, then
+// re-serve them in full on every GET /api/models.
+const MAX_LEVELS = 16;
+const MAX_MATRIX_DIM = 128;
+
 function isSlotId(id: unknown): boolean {
   if (isFiniteNumber(id)) return true;
   return (
@@ -35,9 +44,11 @@ function isSlotId(id: unknown): boolean {
 
 function isWeightMatrix(weights: unknown): boolean {
   if (!Array.isArray(weights) || weights.length === 0) return false;
+  if (weights.length > MAX_MATRIX_DIM) return false;
   let rowLength = -1;
   for (const row of weights) {
     if (!Array.isArray(row) || row.length === 0) return false;
+    if (row.length > MAX_MATRIX_DIM) return false;
     if (rowLength === -1) rowLength = row.length;
     else if (row.length !== rowLength) return false;
     for (const cell of row) if (!isFiniteNumber(cell)) return false;
@@ -57,6 +68,7 @@ export function isSavedModel(value: unknown): boolean {
 
   const levels = model.levels;
   if (!Array.isArray(levels) || levels.length === 0) return false;
+  if (levels.length > MAX_LEVELS) return false;
   for (let i = 0; i < levels.length; i++) {
     const level = levels[i] as Record<string, unknown>;
     if (

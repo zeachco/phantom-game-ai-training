@@ -44,9 +44,22 @@ function brain(depth = 2, inSize = 4, outSize = 3): TestBrain {
   return { version: 0, score: 10, mutationFactor: 0.1, kind: 'neural', levels };
 }
 
-test('isSavedModel accepts neural brains of any depth', () => {
+test('isSavedModel accepts neural brains up to the level cap', () => {
+  // The games build at most 10 levels (circuit: 9 hidden layers); the
+  // server cap of 16 leaves headroom over the real shapes.
   expect(isSavedModel(brain())).toBe(true);
   expect(isSavedModel(brain(9))).toBe(true);
+  expect(isSavedModel(brain(16))).toBe(true);
+});
+
+test('isSavedModel rejects brains past the caps', () => {
+  expect(isSavedModel(brain(17))).toBe(false);
+  // The widest real matrix is the mixed brain's 64 experts; the cap of 128
+  // leaves headroom and rejects hand-crafted giant matrices.
+  expect(isSavedModel(brain(1, 128, 3))).toBe(true);
+  expect(isSavedModel(brain(1, 129, 3))).toBe(false);
+  expect(isSavedModel(brain(1, 4, 128))).toBe(true);
+  expect(isSavedModel(brain(1, 4, 129))).toBe(false);
 });
 
 test('isSavedModel accepts a mixed brain with string slot ids', () => {

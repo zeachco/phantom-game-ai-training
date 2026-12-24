@@ -39,6 +39,7 @@ type MongoState = 'unconfigured' | 'connecting' | 'connected' | 'error';
 
 let state: MongoState = MONGO_URL ? 'connecting' : 'unconfigured';
 let pending: Promise<Db> | null = null;
+let client: MongoClient | null = null;
 
 export function mongoState(): MongoState {
   return state;
@@ -61,11 +62,12 @@ export function getDb(): Promise<Db> {
   }
   if (!pending) {
     pending = (async () => {
-      const client = new MongoClient(MONGO_URL, {
+      const attempt = new MongoClient(MONGO_URL, {
         serverSelectionTimeoutMS: 5000,
       });
-      await client.connect();
-      const db = client.db(DB_NAME);
+      client = attempt;
+      await attempt.connect();
+      const db = attempt.db(DB_NAME);
       // createIndex materializes the collections and sets up the lookups.
       await db
         .collection<ModelDoc>('models')
@@ -85,6 +87,12 @@ export function getDb(): Promise<Db> {
       // MONGO_URL fix or Mongo coming back up).
       state = 'error';
       pending = null;
+      // A failure after connect() (e.g. createIndex) would otherwise leave
+      // the connected client — and its sockets — open forever, and every
+      // retry would leak one more. Close it before the next attempt.
+      const stale = client;
+      client = null;
+      stale?.close().catch(() => {});
       console.error(
         'mongo connection failed:',
         err instanceof Error ? err.message : err,

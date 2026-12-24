@@ -336,6 +336,17 @@ test('GET /api/models rejects an unknown game', async () => {
   expect(res.status).toBe(400);
 });
 
+test('GET /api/models rejects an oversized group filter', async () => {
+  // The filter goes straight into the Mongo query; the 64-char cap keeps
+  // a hand-crafted URL from forcing an expensive scan with a huge value.
+  const res = await handle(
+    request('GET', `/api/models?group=${'g'.repeat(65)}`),
+  );
+  expect(res.status).toBe(400);
+  const ok = await handle(request('GET', '/api/models?group=cave_5'));
+  expect(ok.status).toBe(200);
+});
+
 test('DELETE /api/models removes the group docs and needs a client id', async () => {
   models().docs.push(
     modelDoc({ group: 'cave_5' }),
@@ -471,6 +482,16 @@ test('GET /api/scores filters by the verified flag', async () => {
   const body = (await res.json()) as { scores: { verified: boolean }[] };
   expect(body.scores).toHaveLength(1);
   expect(body.scores[0].verified).toBe(true);
+});
+
+test('GET /api/scores rejects an oversized seed filter', async () => {
+  // Same cap as the group filter: the seed reaches an unindexed query.
+  const res = await handle(
+    request('GET', `/api/scores?seed=${'s'.repeat(65)}`),
+  );
+  expect(res.status).toBe(400);
+  const ok = await handle(request('GET', '/api/scores?seed=live'));
+  expect(ok.status).toBe(200);
 });
 
 // ---------------------------------------------------------------------------

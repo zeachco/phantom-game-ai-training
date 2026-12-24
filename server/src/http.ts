@@ -236,6 +236,20 @@ function requireGroup(raw: unknown): string {
   return group;
 }
 
+// GET filters (group on /api/models, seed on /api/scores) go straight into
+// Mongo filters that no index covers on its own, so an oversized value
+// would turn every request into an expensive scan. The cap matches the
+// 64-char budget the POST paths apply to group and seed. A longer value is
+// a bad request, not a silent truncation: truncating a filter would answer
+// for a different key than the caller asked for.
+const MAX_FILTER_LENGTH = 64;
+function optionalFilter(raw: string | null, name: string): string | null {
+  if (raw === null) return null;
+  if (raw.length > MAX_FILTER_LENGTH)
+    throw badRequest(`${name} must be at most ${MAX_FILTER_LENGTH} characters`);
+  return raw;
+}
+
 // Public listings never carry client ids: a client id identifies a browser,
 // and nothing on a leaderboard or a model list needs it (the verify route
 // hides the stored doc from its errors for the same reason). The POST
@@ -254,7 +268,7 @@ function publicScore(doc: ScoreDoc): Omit<ScoreDoc, 'clientId' | 'verifiedBy'> {
 // all=1 (debugging/admin).
 async function handleModelsGet(url: URL): Promise<unknown> {
   const game = optionalGameParam(url.searchParams.get('game'));
-  const group = url.searchParams.get('group');
+  const group = optionalFilter(url.searchParams.get('group'), 'group');
   const limit = clampLimit(url.searchParams.get('limit'));
   const all = url.searchParams.get('all') === '1';
   const filter: Record<string, unknown> = {};
@@ -369,7 +383,7 @@ async function handleModelsSubmit(
 // GET /api/scores — the leaderboard, best score first.
 async function handleScoresGet(url: URL): Promise<unknown> {
   const game = optionalGameParam(url.searchParams.get('game'));
-  const seed = url.searchParams.get('seed');
+  const seed = optionalFilter(url.searchParams.get('seed'), 'seed');
   const verifiedParam = url.searchParams.get('verified');
   const limit = clampLimit(url.searchParams.get('limit'));
   const filter: Record<string, unknown> = {};

@@ -1,3 +1,32 @@
 # Active bugs and backlog
 
 - [x] For game circuit. Go through all biome errors and fix code (done 2026-12-13: whole-repo biome pass, 0 errors left)
+
+## Server security (deferred 2026-12-24, needs a design decision)
+
+- [ ] `DELETE /api/models` has no ownership check: any caller presenting any
+  well-formed uuid can wipe a group's models (`handleModelsDelete` in
+  `server/src/http.ts`). An ownership filter would break the "clear a group
+  that another browser trained" flow (remote reload copies another client's
+  model into a local group), so the fix needs an admin token or an override.
+- [ ] Score verification is trust-based: the verifier identity and
+  `confirmedScore` are both self-declared, so a second uuid can echo a score
+  back and mark it verified (`handleVerify` in `server/src/http.ts`). A real
+  fix binds verification to a server-side replay.
+
+## Client refactors (debt survey 2026-12-24)
+
+- [ ] Highway bypasses `RaceBase`: `src/games/highway/main.ts` re-implements
+  the race lifecycle (`spawnStudents`, `setupMixed`, `keepTrainedBrain`,
+  `endExperiment`) that `src/utilities/race/RaceBase.ts` already shares with
+  cave, circuit and climb. Extract a `HighwayRace` like the other three.
+- [ ] The four games' `Controls` classes are near-copies (keyboard listener +
+  held keys + gamepad poll + dispose); a shared base would cut ~250-300
+  lines. Keep the enumerable-field contract: `Object.keys(controls)` equals
+  the brain output count.
+- [ ] The four `main.ts` files repeat the same HUD scaffold composition
+  (stage, canvas, storage, scoreboard, side panel, cockpit, frame meter,
+  legend, loop); a `createHudScaffold` helper would shrink each.
+- [ ] `Circuit.#generate` is one 395-line function
+  (`src/games/circuit/classes/Circuit.ts`); split into named stages like the
+  cave and climb loops already are.
