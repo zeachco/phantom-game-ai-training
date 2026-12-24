@@ -388,6 +388,31 @@ test('highway: the arrow keys drive, and each clears only its own channel', () =
   );
 });
 
+test('highway: WASD drives too, like in the other three games', () => {
+  withControls(
+    () => new HighwayControls(ControlType.KEYS),
+    (controls, key) => {
+      key('keydown', 'w');
+      expect(controls.forward).toBe(1);
+      key('keyup', 'w');
+      expect(controls.forward).toBe(0);
+
+      key('keydown', 's');
+      expect(controls.reverse).toBe(1);
+      key('keyup', 's');
+
+      key('keydown', 'a');
+      expect(controls.left).toBe(1);
+      key('keyup', 'a');
+
+      key('keydown', 'd');
+      expect(controls.right).toBe(1);
+      key('keyup', 'd');
+      expect(controls.right).toBe(0);
+    },
+  );
+});
+
 test('highway: a dummy control set drives straight ahead', () => {
   withControls(
     () => new HighwayControls(ControlType.DUMMY),

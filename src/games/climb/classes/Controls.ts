@@ -1,7 +1,6 @@
-import { isEditableTarget } from '../../../utilities/dom';
-import { findStandardGamepad } from '../../../utilities/inputs/gamepadApi';
+import { DriveControls } from '../../../utilities/inputs/DriveControls';
+import { moveDirectionOf } from '../../../utilities/inputs/moveKeys';
 import { applyDeadzone } from '../../../utilities/math';
-import { ControlType } from '../../../utilities/types';
 
 /**
  * Climb controls: left, right and jump. Arrows/WASD and the left stick move,
@@ -9,19 +8,13 @@ import { ControlType } from '../../../utilities/types';
  * the class has only those three enumerable fields on purpose — a brain's
  * output count is derived from `Object.keys(controls)`.
  */
-export class Controls {
+export class Controls extends DriveControls {
   /** move left, 0..1 from the keys or a brain output */
   public left: number = 0;
   /** move right, 0..1 from the keys or a brain output */
   public right: number = 0;
   /** the jump channel: 1 while held, by a brain output or a live press */
   public jump: number = 0;
-  /** the bound handlers, kept so dispose() can remove them again — real
-   *  privates so Object.keys(controls) counts only the drive outputs */
-  #keydown: ((e: KeyboardEvent) => void) | undefined;
-  #keyup: ((e: KeyboardEvent) => void) | undefined;
-  #gamepadIndex: number | undefined;
-  #gamepadEnabled = false;
   #keyboardLeft = 0;
   #keyboardRight = 0;
   #gamepadLeft = 0;
@@ -52,44 +45,21 @@ export class Controls {
     this.jump = this.#brainJumpHeld ? 1 : 0;
   }
 
-  constructor(type: ControlType) {
-    this.#gamepadEnabled = type === ControlType.HUMAN;
-    if (type === ControlType.KEYS || type === ControlType.HUMAN)
-      this.#addKeyboardListeners();
-  }
-
   #syncOutputs() {
-    this.left = Math.max(
-      0,
-      Math.min(1, this.#keyboardLeft + this.#gamepadLeft),
-    );
+    this.left = Math.max(0, Math.min(1, this.#keyboardLeft + this.#gamepadLeft));
     this.right = Math.max(
       0,
       Math.min(1, this.#keyboardRight + this.#gamepadRight),
     );
   }
 
-  /** Read the browser's standard gamepad mapping. DualShock controllers are
-   * exposed as "Wireless Controller" in most browsers. The standard mapping
-   * keeps this working when the browser does not include that name in id. */
-  #findGamepad(): Gamepad | undefined {
-    const found = findStandardGamepad(this.#gamepadIndex);
-    if (!found) {
-      this.#gamepadIndex = undefined;
-      return;
-    }
-    this.#gamepadIndex = found.index;
-    return found.pad;
-  }
-
   /** Polling is intentional: Gamepad API values are stateful and must be read
    *  during the simulation frame rather than inferred from browser events. */
   public update() {
-    if (!this.#gamepadEnabled) return;
+    if (!this.gamepadEnabled) return;
 
-    const pad = this.#findGamepad();
+    const pad = this.pollGamepad();
     if (!pad) {
-      this.#gamepadIndex = undefined;
       this.#gamepadLeft = 0;
       this.#gamepadRight = 0;
       this.#primaryHeld = false;
@@ -112,63 +82,44 @@ export class Controls {
     this.#syncOutputs();
   }
 
-  /** what a key sets: a signed contribution to one move axis, or undefined
-   *  when unbound */
+  /** what a movement key sets: climb only steers, so up and down are no-ops */
   #keyToAxis(key: string): 'left' | 'right' | undefined {
-    switch (key) {
-      case 'ArrowLeft':
-      case 'a':
-      case 'A':
-        return 'left';
-      case 'ArrowRight':
-      case 'd':
-      case 'D':
-        return 'right';
-    }
+    const direction = moveDirectionOf(key);
+    return direction === 'left' || direction === 'right'
+      ? direction
+      : undefined;
   }
 
   /** Arrows/WASD move; Space jumps without repeating while held. */
-  #addKeyboardListeners() {
-    const down = (e: KeyboardEvent) => {
-      // typing in a form field never drives the player
-      if (isEditableTarget(e.target)) return;
-      if (e.code === 'Space' || e.key === ' ') {
-        e.preventDefault();
-        this.#playerActive = true;
-        this.#spaceHeld = true;
-        return;
-      }
-      const axis = this.#keyToAxis(e.key);
-      if (axis === undefined) return;
-      e.preventDefault();
+  protected onKeyDown(event: KeyboardEvent) {
+    if (event.code === 'Space' || event.key === ' ') {
+      event.preventDefault();
       this.#playerActive = true;
-      if (axis === 'left') this.#keyboardLeft = 1;
-      else this.#keyboardRight = 1;
-      this.#syncOutputs();
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.code === 'Space' || e.key === ' ') {
-        this.#spaceHeld = false;
-        return;
-      }
-      const axis = this.#keyToAxis(e.key);
-      if (axis === undefined) return;
-      if (axis === 'left') this.#keyboardLeft = 0;
-      else this.#keyboardRight = 0;
-      this.#syncOutputs();
-    };
-    this.#keydown = down;
-    this.#keyup = up;
-    document.addEventListener('keydown', down);
-    document.addEventListener('keyup', up);
+      this.#spaceHeld = true;
+      return;
+    }
+    const axis = this.#keyToAxis(event.key);
+    if (axis === undefined) return;
+    event.preventDefault();
+    this.#playerActive = true;
+    if (axis === 'left') this.#keyboardLeft = 1;
+    else this.#keyboardRight = 1;
+    this.#syncOutputs();
   }
 
-  public dispose() {
-    if (this.#keydown) document.removeEventListener('keydown', this.#keydown);
-    if (this.#keyup) document.removeEventListener('keyup', this.#keyup);
-    this.#keydown = undefined;
-    this.#keyup = undefined;
-    this.#gamepadIndex = undefined;
+  protected onKeyUp(event: KeyboardEvent) {
+    if (event.code === 'Space' || event.key === ' ') {
+      this.#spaceHeld = false;
+      return;
+    }
+    const axis = this.#keyToAxis(event.key);
+    if (axis === undefined) return;
+    if (axis === 'left') this.#keyboardLeft = 0;
+    else this.#keyboardRight = 0;
+    this.#syncOutputs();
+  }
+
+  protected onDispose() {
     this.#spaceHeld = false;
     this.#primaryHeld = false;
     this.#brainJumpHeld = false;

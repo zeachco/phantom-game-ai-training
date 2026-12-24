@@ -1,19 +1,16 @@
-import { isEditableTarget } from '../../../utilities/dom';
-import { findStandardGamepad } from '../../../utilities/inputs/gamepadApi';
+import { DriveControls } from '../../../utilities/inputs/DriveControls';
+import { moveDirectionOf } from '../../../utilities/inputs/moveKeys';
 import { applyDeadzone, clamp } from '../../../utilities/math';
 import { ControlType } from '../../../utilities/types';
 
-export class Controls {
+export class Controls extends DriveControls {
   /** signed throttle: > 0 gas, < 0 brake / reverse, 0 neutral — floats welcome */
   public throttle: number = 0;
   public left: number = 0;
   public right: number = 0;
-  /** the bound handlers, kept so dispose() can remove them again — real
-   *  privates so Object.keys(controls) counts only the drive outputs */
-  #keydown: ((e: KeyboardEvent) => void) | undefined;
-  #keyup: ((e: KeyboardEvent) => void) | undefined;
-  #gamepadIndex: number | undefined;
-  #gamepadEnabled = false;
+  /** held throttle directions: releasing one key must not clear the other */
+  #gasHeld = false;
+  #reverseHeld = false;
   #keyboardLeft = 0;
   #keyboardRight = 0;
   #gamepadThrottle = 0;
@@ -21,21 +18,9 @@ export class Controls {
   #gamepadRight = 0;
 
   constructor(type: ControlType) {
-    this.#gamepadEnabled = type === ControlType.HUMAN;
-    switch (type) {
-      case ControlType.KEYS:
-      case ControlType.HUMAN:
-        this.#addKeyboardListeners();
-        break;
-      case ControlType.DUMMY:
-        this.throttle = 1;
-        break;
-    }
+    super(type);
+    if (type === ControlType.DUMMY) this.throttle = 1;
   }
-
-  /** held throttle directions: releasing one key must not clear the other */
-  #gasHeld = false;
-  #reverseHeld = false;
 
   #syncOutputs() {
     const gas = Math.max(
@@ -51,19 +36,6 @@ export class Controls {
     this.right = Math.max(this.#keyboardRight, this.#gamepadRight);
   }
 
-  /** Read the browser's standard gamepad mapping. DualShock controllers are
-   * exposed as "Wireless Controller" in most browsers. The standard mapping
-   * keeps this working when the browser does not include that name in id. */
-  #findGamepad(): Gamepad | undefined {
-    const found = findStandardGamepad(this.#gamepadIndex);
-    if (!found) {
-      this.#gamepadIndex = undefined;
-      return;
-    }
-    this.#gamepadIndex = found.index;
-    return found.pad;
-  }
-
   #buttonValue(pad: Gamepad, index: number) {
     const button = pad.buttons[index];
     if (!button) return 0;
@@ -73,11 +45,10 @@ export class Controls {
   /** Polling is intentional: Gamepad API values are stateful and must be read
    *  during the simulation frame rather than inferred from browser events. */
   public update() {
-    if (!this.#gamepadEnabled) return;
+    if (!this.gamepadEnabled) return;
 
-    const pad = this.#findGamepad();
+    const pad = this.pollGamepad();
     if (!pad) {
-      this.#gamepadIndex = undefined;
       this.#gamepadThrottle = 0;
       this.#gamepadLeft = 0;
       this.#gamepadRight = 0;
@@ -99,65 +70,46 @@ export class Controls {
     this.#syncOutputs();
   }
 
-  /** what a key sets: throttle keys carry their sign, undefined when unbound */
+  /** what a movement key sets: throttle keys carry their sign, undefined when
+   *  the direction is not a drive channel */
   #keyToOutput(
     key: string,
   ): 'throttle+' | 'throttle-' | 'left' | 'right' | undefined {
-    switch (key) {
-      case 'ArrowUp':
-      case 'w':
-      case 'W':
+    switch (moveDirectionOf(key)) {
+      case 'up':
         return 'throttle+';
-      case 'ArrowDown':
-      case 's':
-      case 'S':
+      case 'down':
         return 'throttle-';
-      case 'ArrowLeft':
-      case 'a':
-      case 'A':
+      case 'left':
         return 'left';
-      case 'ArrowRight':
-      case 'd':
-      case 'D':
+      case 'right':
         return 'right';
     }
   }
 
   /** arrows or WASD drive the car, exactly those keys are captured */
-  #addKeyboardListeners() {
-    const down = (e: KeyboardEvent) => {
-      // typing in a form field never drives the car
-      if (isEditableTarget(e.target)) return;
-      const map = this.#keyToOutput(e.key);
-      if (map === undefined) return;
-      e.preventDefault();
-      if (map === 'throttle+') this.#gasHeld = true;
-      else if (map === 'throttle-') this.#reverseHeld = true;
-      else if (map === 'left') this.#keyboardLeft = 1;
-      else if (map === 'right') this.#keyboardRight = 1;
-      this.#syncOutputs();
-    };
-    const up = (e: KeyboardEvent) => {
-      const map = this.#keyToOutput(e.key);
-      if (map === undefined) return;
-      if (map === 'throttle+') this.#gasHeld = false;
-      else if (map === 'throttle-') this.#reverseHeld = false;
-      else if (map === 'left') this.#keyboardLeft = 0;
-      else if (map === 'right') this.#keyboardRight = 0;
-      this.#syncOutputs();
-    };
-    this.#keydown = down;
-    this.#keyup = up;
-    document.addEventListener('keydown', down);
-    document.addEventListener('keyup', up);
+  protected onKeyDown(event: KeyboardEvent) {
+    const map = this.#keyToOutput(event.key);
+    if (map === undefined) return;
+    event.preventDefault();
+    if (map === 'throttle+') this.#gasHeld = true;
+    else if (map === 'throttle-') this.#reverseHeld = true;
+    else if (map === 'left') this.#keyboardLeft = 1;
+    else this.#keyboardRight = 1;
+    this.#syncOutputs();
   }
 
-  public dispose() {
-    if (this.#keydown) document.removeEventListener('keydown', this.#keydown);
-    if (this.#keyup) document.removeEventListener('keyup', this.#keyup);
-    this.#keydown = undefined;
-    this.#keyup = undefined;
-    this.#gamepadIndex = undefined;
+  protected onKeyUp(event: KeyboardEvent) {
+    const map = this.#keyToOutput(event.key);
+    if (map === undefined) return;
+    if (map === 'throttle+') this.#gasHeld = false;
+    else if (map === 'throttle-') this.#reverseHeld = false;
+    else if (map === 'left') this.#keyboardLeft = 0;
+    else this.#keyboardRight = 0;
+    this.#syncOutputs();
+  }
+
+  protected onDispose() {
     this.#gamepadThrottle = 0;
     this.#gamepadLeft = 0;
     this.#gamepadRight = 0;

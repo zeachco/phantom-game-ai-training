@@ -1,71 +1,45 @@
-import { isEditableTarget } from '../../../utilities/dom';
+import { DriveControls } from '../../../utilities/inputs/DriveControls';
+import {
+  moveDirectionOf,
+  type MoveDirection,
+} from '../../../utilities/inputs/moveKeys';
 import { ControlType } from '../../../utilities/types';
 
-export class Controls {
+/**
+ * Highway controls: four drive channels, no gamepad — the game never assigns
+ * a human control set. Arrows and WASD drive; an AI brain writes the four
+ * channels, and the class has only those four enumerable fields on purpose:
+ * a brain's output count is derived from `Object.keys(controls)`.
+ */
+export class Controls extends DriveControls {
   public forward: number = 0;
   public left: number = 0;
   public right: number = 0;
   public reverse: number = 0;
 
-  /** the bound handlers, kept so dispose() can remove them again — a
-   *  re-init replaces the camera car, not just its body */
-  #keydown?: (event: KeyboardEvent) => void;
-  #keyup?: (event: KeyboardEvent) => void;
-
   constructor(type: ControlType) {
-    switch (type) {
-      case ControlType.KEYS:
-        this.#addKeyboardListeners();
-        break;
-      case ControlType.DUMMY:
-        this.forward = 1;
-        break;
-    }
+    super(type);
+    if (type === ControlType.DUMMY) this.forward = 1;
   }
 
-  #addKeyboardListeners() {
-    this.#keydown = (event) => {
-      // typing in a form field never drives the car
-      if (isEditableTarget(event.target)) return;
-      switch (event.key) {
-        case 'ArrowLeft':
-          this.left = 1;
-          break;
-        case 'ArrowRight':
-          this.right = 1;
-          break;
-        case 'ArrowUp':
-          this.forward = 1;
-          break;
-        case 'ArrowDown':
-          this.reverse = 1;
-          break;
-      }
-    };
-    this.#keyup = (event) => {
-      switch (event.key) {
-        case 'ArrowLeft':
-          this.left = 0;
-          break;
-        case 'ArrowRight':
-          this.right = 0;
-          break;
-        case 'ArrowUp':
-          this.forward = 0;
-          break;
-        case 'ArrowDown':
-          this.reverse = 0;
-          break;
-      }
-    };
-    document.addEventListener('keydown', this.#keydown);
-    document.addEventListener('keyup', this.#keyup);
+  /** one direction, held or released */
+  #apply(direction: MoveDirection, value: number) {
+    if (direction === 'up') this.forward = value;
+    else if (direction === 'down') this.reverse = value;
+    else if (direction === 'left') this.left = value;
+    else this.right = value;
   }
 
-  public dispose() {
-    if (this.#keydown) document.removeEventListener('keydown', this.#keydown);
-    if (this.#keyup) document.removeEventListener('keyup', this.#keyup);
-    this.#keydown = undefined;
-    this.#keyup = undefined;
+  protected onKeyDown(event: KeyboardEvent) {
+    const direction = moveDirectionOf(event.key);
+    if (direction === undefined) return;
+    event.preventDefault();
+    this.#apply(direction, 1);
+  }
+
+  protected onKeyUp(event: KeyboardEvent) {
+    const direction = moveDirectionOf(event.key);
+    if (direction === undefined) return;
+    this.#apply(direction, 0);
   }
 }
